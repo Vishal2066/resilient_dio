@@ -164,8 +164,7 @@ void main() {
     expect((await queue.flush()).sent, 1);
   });
 
-  test('retryDeadLetter puts a dead letter back with attempts reset',
-      () async {
+  test('retryDeadLetter puts a dead letter back with attempts reset', () async {
     adapter.script.add(status(422));
     await queue.enqueue(request('a'));
     await queue.flush();

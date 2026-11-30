@@ -55,7 +55,13 @@ void main() {
     });
 
     test('accepts null, string, number and list bodies', () {
-      for (final data in <Object?>[null, 'text', 42, true, [1, 2]]) {
+      for (final data in <Object?>[
+        null,
+        'text',
+        42,
+        true,
+        [1, 2]
+      ]) {
         final request = QueuedRequest.tryFromRequestOptions(
           options(data: data),
           id: 'a',

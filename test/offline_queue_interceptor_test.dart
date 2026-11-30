@@ -29,6 +29,9 @@ void main() {
     fail('Expected a DioException');
   }
 
+  Future<Response<Object?>> postOrder() =>
+      dio.post<Object?>('/orders', data: {'item': 'tea'});
+
   test('adds an idempotency key to writes', () async {
     await dio.post<Object?>('/orders', data: {'item': 'tea'});
 
@@ -53,7 +56,7 @@ void main() {
   test('queues a write that fails offline', () async {
     adapter.script.add(offline());
 
-    final e = await failing(dio.post('/orders', data: {'item': 'tea'}));
+    final e = await failing(postOrder());
 
     expect(e.isQueued, isTrue);
     expect(e.type, DioExceptionType.connectionError);
@@ -71,7 +74,7 @@ void main() {
   test('queues a write that gets a temporary server error', () async {
     adapter.script.add(status(503));
 
-    final e = await failing(dio.put('/orders/1', data: {'qty': 2}));
+    final e = await failing(dio.put<Object?>('/orders/1', data: {'qty': 2}));
 
     expect(e.isQueued, isTrue);
     expect(e.response?.statusCode, 503);
@@ -81,7 +84,7 @@ void main() {
   test('passes reads through when offline', () async {
     adapter.script.add(offline());
 
-    final e = await failing(dio.get('/orders'));
+    final e = await failing(dio.get<Object?>('/orders'));
 
     expect(e.isQueued, isFalse);
     expect(e.queuedRequest, isNull);
@@ -91,7 +94,7 @@ void main() {
   test('passes permanent failures through', () async {
     adapter.script.add(status(400));
 
-    final e = await failing(dio.post('/orders', data: {'item': 'tea'}));
+    final e = await failing(postOrder());
 
     expect(e.isQueued, isFalse);
     expect(e.response?.statusCode, 400);
@@ -102,7 +105,7 @@ void main() {
     adapter.script.add(offline());
 
     final e = await failing(
-      dio.post(
+      dio.post<Object?>(
         '/orders',
         options: Options(extra: {ResilientDioExtra.skipQueue: true}),
       ),
@@ -117,7 +120,7 @@ void main() {
     adapter.script.add(offline());
 
     final e = await failing(
-      dio.post('/upload', data: FormData.fromMap({'a': '1'})),
+      dio.post<Object?>('/upload', data: FormData.fromMap({'a': '1'})),
     );
 
     expect(e.isQueued, isFalse);
@@ -134,7 +137,7 @@ void main() {
       ..add(OfflineQueueInterceptor(broken));
     adapter.script.add(offline());
 
-    final e = await failing(dio.post('/orders', data: {'item': 'tea'}));
+    final e = await failing(postOrder());
 
     expect(e.isQueued, isFalse);
     expect(e.type, DioExceptionType.connectionError);
@@ -142,7 +145,7 @@ void main() {
 
   test('replays are not queued twice', () async {
     adapter.script.add(offline());
-    await failing(dio.post('/orders', data: {'item': 'tea'}));
+    await failing(postOrder());
 
     adapter.script.add(offline());
     final result = await queue.flush();
@@ -158,7 +161,7 @@ void main() {
 
   test('end to end: offline write is delivered once back online', () async {
     adapter.script.add(offline());
-    await failing(dio.post('/orders', data: {'item': 'tea'}));
+    await failing(postOrder());
 
     final result = await queue.flush();
 

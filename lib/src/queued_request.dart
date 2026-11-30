@@ -68,9 +68,8 @@ class QueuedRequest {
       data: json['data'],
       createdAt: DateTime.parse(json['createdAt']! as String),
       attempts: json['attempts'] as int? ?? 0,
-      nextAttemptAt: nextAttemptAt == null
-          ? null
-          : DateTime.parse(nextAttemptAt),
+      nextAttemptAt:
+          nextAttemptAt == null ? null : DateTime.parse(nextAttemptAt),
       lastError: json['lastError'] as String?,
       isDead: json['isDead'] as bool? ?? false,
     );

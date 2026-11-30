@@ -36,20 +36,15 @@ class RetryPolicy {
   ///
   /// When this happens during a flush, the queue stops early: the rest of
   /// the requests would fail the same way.
-  bool isConnectivityError(DioException error) {
-    switch (error.type) {
-      case DioExceptionType.connectionError:
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
-        return true;
-      case DioExceptionType.badResponse:
-      case DioExceptionType.badCertificate:
-      case DioExceptionType.cancel:
-      case DioExceptionType.unknown:
-        return false;
-    }
-  }
+  bool isConnectivityError(DioException error) =>
+      _connectivityTypes.contains(error.type);
+
+  static const _connectivityTypes = {
+    DioExceptionType.connectionError,
+    DioExceptionType.connectionTimeout,
+    DioExceptionType.sendTimeout,
+    DioExceptionType.receiveTimeout,
+  };
 
   /// Wait before the next attempt, after [failedAttempts] failures.
   ///

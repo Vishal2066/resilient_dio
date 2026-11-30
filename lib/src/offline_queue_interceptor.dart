@@ -34,8 +34,7 @@ class OfflineQueueInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (_handles(options) &&
-        options.headers[queue.idempotencyHeader] == null) {
+    if (_handles(options) && options.headers[queue.idempotencyHeader] == null) {
       options.headers[queue.idempotencyHeader] = _newId();
     }
     handler.next(options);
