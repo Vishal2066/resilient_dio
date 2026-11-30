@@ -1,0 +1,35 @@
+import 'package:dio/dio.dart';
+
+import 'queued_request.dart';
+
+/// Set as [DioException.error] when a failed request was queued.
+///
+/// The request has not reached the server yet, but it will be sent again by
+/// the next successful flush.
+class RequestQueuedException implements Exception {
+  /// Creates the exception for [request], which failed with [cause].
+  const RequestQueuedException(this.request, this.cause);
+
+  /// The saved request.
+  final QueuedRequest request;
+
+  /// The original failure.
+  final DioException cause;
+
+  @override
+  String toString() =>
+      'RequestQueuedException: ${request.method} ${request.uri} was queued '
+      '(id ${request.id}) after ${cause.type.name}';
+}
+
+/// Helpers for telling queued failures apart from real ones.
+extension QueuedDioException on DioException {
+  /// Whether this failure was saved to the queue for a later retry.
+  bool get isQueued => error is RequestQueuedException;
+
+  /// The queued request, or `null` if this failure was not queued.
+  QueuedRequest? get queuedRequest {
+    final error = this.error;
+    return error is RequestQueuedException ? error.request : null;
+  }
+}
