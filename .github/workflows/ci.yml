@@ -70,4 +70,6 @@ jobs:
       - name: Package score (pana)
         run: |
           dart pub global activate pana
-          dart pub global run pana --no-warning --exit-code-threshold 0 .
+          # Threshold 10: pana checks that the repo's `main` has a pubspec,
+          # which is only true once PR #1 is merged. Set it to 0 after that.
+          dart pub global run pana --no-warning --exit-code-threshold 10 .

@@ -19,6 +19,8 @@ Don't start them separately; review and merge those PRs in order instead.
 
 ## 0.2.0
 
+- [ ] CI: lower the pana `--exit-code-threshold` to 0 (possible once `main`
+      has the pubspec, i.e. after PR #1 is merged)
 - [ ] Response cache for reads: cache-first / network-first, expiry time
 - [ ] Flutter example app (offline demo)
 - [ ] `retryDeadLetter` checks storage, not the caller's copy (review note on
