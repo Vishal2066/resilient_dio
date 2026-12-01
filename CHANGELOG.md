@@ -8,11 +8,14 @@ First release.
   504. Callers get a `DioException` with `isQueued == true`.
 - `RequestQueue.flush()`: replays queued requests in order (strict by
   default, `preserveOrder`), with a dead-letter list and an early stop when
-  the server is unreachable. Only one flush runs at a time.
+  the server is unreachable. Only one flush runs at a time. `FlushResult`
+  counts `sent`, `retryLater`, `dead`, `notDue` (still waiting) and
+  `heldBack` (not reached because the flush stopped early).
 - `Authorization` and `Cookie` are not stored with queued requests
   (`excludedHeaders`); `idempotencyHeader: null` turns the header off for web
   APIs whose CORS settings don't allow it.
-- `retryDeadLetter` puts a dead letter back in the queue.
+- `retryDeadLetter` puts a dead letter back in the queue. It checks the
+  stored dead letter, so a stale or already-revived copy returns `false`.
 
 **Retries**
 - `RetryPolicy`: retryable errors, max attempts, exponential backoff, ±20%
