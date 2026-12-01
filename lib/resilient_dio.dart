@@ -12,5 +12,6 @@ export 'src/queue_event.dart';
 export 'src/queued_request.dart';
 export 'src/request_queue.dart';
 export 'src/retry_policy.dart';
+export 'src/storage/key_value_queue_storage.dart';
 export 'src/storage/memory_queue_storage.dart';
 export 'src/storage/queue_storage.dart';
