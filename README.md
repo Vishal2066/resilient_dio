@@ -34,6 +34,29 @@ try {
 final result = await queue.flush();
 ```
 
+### Flushing automatically
+
+`AutoFlush` flushes on start, every `interval` (default 1 minute), whenever
+`triggers` fires, and exactly when the next queued request becomes due:
+
+```dart
+// With connectivity_plus (any "back online" stream works):
+final backOnline = Connectivity()
+    .onConnectivityChanged
+    .where((results) => !results.contains(ConnectivityResult.none));
+
+final autoFlush = AutoFlush(queue, triggers: backOnline)..start();
+
+// Flutter: also flush when the app comes back to the foreground.
+final lifecycle = AppLifecycleListener(onResume: autoFlush.flushNow);
+
+// When done:
+await autoFlush.stop();
+```
+
+resilient_dio itself has no Flutter or connectivity dependency, so it works
+in pure Dart (servers, CLIs) too.
+
 ## How it behaves
 
 | Situation | What happens |

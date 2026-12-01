@@ -9,8 +9,8 @@ Don't start them separately; review and merge those PRs in order instead.
       idempotency keys, memory storage (PR #1)
 - [x] Status stream: `events` and `status` for Riverpod / Bloc UIs
 - [x] Jitter and `Retry-After` support
-- [ ] Auto-flush helper: timer, "back online" trigger, wake-up when a retry
-      delay ends **(in progress)**
+- [x] Auto-flush helper: timer, "back online" trigger, wake-up when a retry
+      delay ends
 - [ ] Persistent storage: key-value adapter (shared_preferences, Hive...) and
       file storage for mobile/desktop **(in progress)**
 - [ ] Web storage (`localStorage`) and tests in Chrome in CI **(in progress)**
