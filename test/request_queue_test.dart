@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:resilient_dio/resilient_dio.dart';
 import 'package:test/test.dart';
 
@@ -27,7 +28,7 @@ void main() {
     queue = RequestQueue(
       storage: storage,
       dio: fakeDio(adapter),
-      policy: const RetryPolicy(maxAttempts: 3),
+      policy: const RetryPolicy(maxAttempts: 3, jitter: 0),
       clock: clock.call,
     );
   });
@@ -71,6 +72,24 @@ void main() {
     expect(stored.attempts, 1);
     expect(stored.lastError, startsWith('badResponse 503'));
     expect(stored.nextAttemptAt, clock.now.add(const Duration(seconds: 2)));
+  });
+
+  test('waits as long as Retry-After asks', () async {
+    adapter.script.add(
+      (_) => ResponseBody.fromString(
+        '{}',
+        503,
+        headers: {
+          'retry-after': ['30'],
+        },
+      ),
+    );
+    await queue.enqueue(request('a'));
+
+    await queue.flush();
+
+    final stored = (await queue.pending()).single;
+    expect(stored.nextAttemptAt, clock.now.add(const Duration(seconds: 30)));
   });
 
   test('skips requests whose wait has not finished', () async {

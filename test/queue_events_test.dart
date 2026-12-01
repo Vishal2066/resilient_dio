@@ -24,7 +24,7 @@ void main() {
     queue = RequestQueue(
       storage: MemoryQueueStorage(),
       dio: fakeDio(adapter),
-      policy: const RetryPolicy(maxAttempts: 2),
+      policy: const RetryPolicy(maxAttempts: 2, jitter: 0),
       clock: clock.call,
     );
     events = [];
