@@ -25,6 +25,7 @@ class FlushResult {
     this.retryLater = 0,
     this.dead = 0,
     this.notDue = 0,
+    this.heldBack = 0,
     this.stoppedOffline = false,
   });
 
@@ -37,15 +38,21 @@ class FlushResult {
   /// Requests moved to the dead-letter list during this flush.
   final int dead;
 
-  /// Requests skipped because their wait has not finished yet.
+  /// Requests skipped because their own retry wait has not finished yet.
   final int notDue;
+
+  /// Requests not tried because the flush stopped before reaching them: the
+  /// server was unreachable, or (with [RequestQueue.preserveOrder]) an
+  /// earlier request is still waiting for its retry. They may well be due.
+  final int heldBack;
 
   /// `true` when the flush stopped early because the server was unreachable.
   final bool stoppedOffline;
 
   @override
   String toString() => 'FlushResult(sent: $sent, retryLater: $retryLater, '
-      'dead: $dead, notDue: $notDue, stoppedOffline: $stoppedOffline)';
+      'dead: $dead, notDue: $notDue, heldBack: $heldBack, '
+      'stoppedOffline: $stoppedOffline)';
 }
 
 /// Stores failed requests and sends them again.
@@ -193,6 +200,7 @@ class RequestQueue {
     var retryLater = 0;
     var dead = 0;
     var notDue = 0;
+    var heldBack = 0;
     var stoppedOffline = false;
 
     final items = await storage.pending();
@@ -200,11 +208,11 @@ class RequestQueue {
       final request = items[i];
       final startedAt = now();
       if (!request.isDue(startedAt)) {
+        notDue++;
         if (preserveOrder) {
-          notDue += items.length - i;
+          heldBack += items.length - i - 1;
           break;
         }
-        notDue++;
         continue;
       }
 
@@ -240,7 +248,7 @@ class RequestQueue {
         final offline = policy.isConnectivityError(error);
         if (offline || (keep && preserveOrder)) {
           stoppedOffline = offline;
-          notDue += items.length - i - 1;
+          heldBack += items.length - i - 1;
           break;
         }
       }
@@ -251,23 +259,30 @@ class RequestQueue {
       retryLater: retryLater,
       dead: dead,
       notDue: notDue,
+      heldBack: heldBack,
       stoppedOffline: stoppedOffline,
     );
   }
 
   /// Moves a dead letter back into the queue with its attempts reset.
   ///
-  /// Returns `false` and changes nothing if [request] is not a dead letter.
+  /// Looks up the stored dead letter with [request]'s id, so an out-of-date
+  /// copy of the request is fine. Returns `false` and changes nothing if no
+  /// dead letter with that id is stored (for example, it was already
+  /// revived, or the queue was cleared).
   Future<bool> retryDeadLetter(QueuedRequest request) async {
-    if (!request.isDead) return false;
+    final stored = (await storage.deadLetters())
+        .where((r) => r.id == request.id)
+        .firstOrNull;
+    if (stored == null) return false;
     final revived = QueuedRequest(
-      id: request.id,
-      idempotencyKey: request.idempotencyKey,
-      method: request.method,
-      uri: request.uri,
-      headers: request.headers,
-      data: request.data,
-      createdAt: request.createdAt,
+      id: stored.id,
+      idempotencyKey: stored.idempotencyKey,
+      method: stored.method,
+      uri: stored.uri,
+      headers: stored.headers,
+      data: stored.data,
+      createdAt: stored.createdAt,
     );
     await storage.update(revived);
     _emit(DeadLetterRevived(revived));
