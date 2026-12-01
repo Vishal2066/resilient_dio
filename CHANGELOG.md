@@ -1,5 +1,7 @@
 ## 0.1.0-dev.1
 
+- `AutoFlush`: flushes on start, on an interval, on trigger events (e.g.
+  back online) and when the next request's retry delay ends.
 - `RetryPolicy.jitter` (default ±20%) and `Retry-After` support
   (`respectRetryAfter`, `maxRetryAfter`), via `RetryPolicy.nextDelay` and
   `RetryPolicy.retryAfter`.

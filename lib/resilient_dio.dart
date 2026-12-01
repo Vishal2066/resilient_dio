@@ -5,6 +5,7 @@
 /// saved to a [QueueStorage] and sent again later by [RequestQueue.flush].
 library;
 
+export 'src/auto_flush.dart';
 export 'src/exceptions.dart';
 export 'src/offline_queue_interceptor.dart';
 export 'src/queue_event.dart';
