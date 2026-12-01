@@ -8,7 +8,7 @@ Don't start them separately; review and merge those PRs in order instead.
 - [x] Core queue: interceptor, flush with backoff, strict order, dead letters,
       idempotency keys, memory storage (PR #1)
 - [x] Status stream: `events` and `status` for Riverpod / Bloc UIs
-- [ ] Jitter and `Retry-After` support **(in progress)**
+- [x] Jitter and `Retry-After` support
 - [ ] Auto-flush helper: timer, "back online" trigger, wake-up when a retry
       delay ends **(in progress)**
 - [ ] Persistent storage: key-value adapter (shared_preferences, Hive...) and

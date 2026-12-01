@@ -174,7 +174,7 @@ class RequestQueue {
   /// Sends pending requests that are due, oldest first.
   ///
   /// * Success: the request is removed.
-  /// * Temporary failure: the request waits [RetryPolicy.delayFor] and stays.
+  /// * Temporary failure: the request waits [RetryPolicy.nextDelay] and stays.
   ///   With [preserveOrder], the flush stops there.
   /// * Permanent failure, or [RetryPolicy.maxAttempts] reached: the request
   ///   becomes a dead letter.
@@ -228,7 +228,9 @@ class RequestQueue {
         if (keep) {
           final updated = request.copyWith(
             attempts: attempts,
-            nextAttemptAt: startedAt.add(policy.delayFor(attempts)),
+            nextAttemptAt: startedAt.add(
+              policy.nextDelay(attempts, error: error, now: startedAt),
+            ),
             lastError: message,
           );
           await storage.update(updated);

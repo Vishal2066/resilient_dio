@@ -1,5 +1,8 @@
 ## 0.1.0-dev.1
 
+- `RetryPolicy.jitter` (default ±20%) and `Retry-After` support
+  (`respectRetryAfter`, `maxRetryAfter`), via `RetryPolicy.nextDelay` and
+  `RetryPolicy.retryAfter`.
 - `RequestQueue.events` (sealed `QueueEvent` classes) and
   `RequestQueue.status` (`QueueStatus`: pending, dead, isFlushing), plus
   `currentStatus()`, `isFlushing`, `clear()` and `dispose()`.

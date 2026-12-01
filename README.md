@@ -44,14 +44,19 @@ final result = await queue.flush();
 | Read (`GET`, `HEAD`) fails | Passes through, not queued |
 | Body is `FormData` or a stream | Passes through, not queued |
 | `flush()`: replay succeeds | Removed from the queue |
-| `flush()`: replay fails temporarily | Waits 2 s, 4 s, 8 s... (up to 5 min) before the next try. The flush stops there, so later requests never overtake it (`preserveOrder: false` to skip ahead instead) |
+| `flush()`: replay fails temporarily | Waits about 2 s, 4 s, 8 s... (up to 5 min, ±20% random jitter), or longer if the server sends `Retry-After`. The flush stops there, so later requests never overtake it (`preserveOrder: false` to skip ahead instead) |
 | `flush()`: permanent failure, or 5 attempts used | Moved to `deadLetters()`; `retryDeadLetter()` puts it back |
 | `flush()`: server unreachable | Stops early; the rest wait for the next flush |
 
 Skip the queue for one request with
 `Options(extra: {ResilientDioExtra.skipQueue: true})`.
 
-Tune retries with `RetryPolicy(maxAttempts: ..., baseDelay: ..., maxDelay: ..., retryStatusCodes: {...})`.
+Tune retries with `RetryPolicy(maxAttempts: ..., baseDelay: ..., maxDelay: ..., retryStatusCodes: {...}, jitter: ..., respectRetryAfter: ..., maxRetryAfter: ...)`.
+
+Jitter spreads retries out, so a thousand phones coming back online at once
+don't all hit your server in the same second. A `Retry-After` header (seconds
+or an HTTP date, common on 429 and 503) is respected up to `maxRetryAfter`
+(1 hour), even beyond `maxDelay`.
 
 ### Order
 
@@ -134,7 +139,7 @@ Full plan: [ROADMAP.md](ROADMAP.md).
 - [x] Status stream for Riverpod / Bloc (`pending` count, flush events)
 - [ ] Ready-made persistent storage (file / `shared_preferences`, web)
 - [ ] Optional response cache for reads
-- [ ] Jitter and `Retry-After` support
+- [x] Jitter and `Retry-After` support
 - [ ] Flutter inspector widget for the queue and dead letters (separate package)
 
 ## License
