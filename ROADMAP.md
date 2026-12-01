@@ -11,8 +11,8 @@ Don't start them separately; review and merge those PRs in order instead.
 - [x] Jitter and `Retry-After` support
 - [x] Auto-flush helper: timer, "back online" trigger, wake-up when a retry
       delay ends
-- [ ] Persistent storage: key-value adapter (shared_preferences, Hive...) and
-      file storage for mobile/desktop **(in progress)**
+- [x] Persistent storage: key-value adapter (shared_preferences, Hive...) and
+      file storage for mobile/desktop
 - [ ] Web storage (`localStorage`) and tests in Chrome in CI **(in progress)**
 - [ ] Release prep: pub.dev metadata, publish dry-run, pana score, tag-based
       publishing **(in progress)**

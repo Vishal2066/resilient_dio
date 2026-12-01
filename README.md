@@ -149,9 +149,36 @@ Call `queue.dispose()` when the queue is no longer needed.
 
 ## Storage
 
-`MemoryQueueStorage` keeps the queue in memory only. To survive app restarts,
-implement `QueueStorage` with your own database; `QueuedRequest` has
-`toJson()` and `fromJson()`.
+| Storage | Import | Survives restart | Platforms |
+| --- | --- | --- | --- |
+| `MemoryQueueStorage` | `resilient_dio.dart` | No | All |
+| `KeyValueQueueStorage` | `resilient_dio.dart` | Yes | All (you give it `read` / `write`) |
+| `FileQueueStorage` | `resilient_dio/io.dart` | Yes | Android, iOS, macOS, Windows, Linux, servers |
+
+`KeyValueQueueStorage` works with any store that can save a string:
+
+```dart
+final prefs = await SharedPreferences.getInstance();
+final storage = KeyValueQueueStorage(
+  read: () async => prefs.getString('resilient_dio.queue'),
+  write: (value) => prefs.setString('resilient_dio.queue', value),
+);
+```
+
+`FileQueueStorage` writes to a temporary file and then swaps it in, so a
+crash mid-write can't corrupt the queue:
+
+```dart
+import 'package:resilient_dio/io.dart';
+
+final dir = await getApplicationSupportDirectory(); // path_provider
+final storage = FileQueueStorage(File('${dir.path}/resilient_dio.json'));
+```
+
+Both keep the queue in memory after the first read and save the whole queue
+on every change, which suits queues of up to a few hundred requests. For
+something else (SQLite, Isar...), implement `QueueStorage`; `QueuedRequest`
+has `toJson()` and `fromJson()`.
 
 ## Roadmap
 
@@ -160,7 +187,8 @@ Full plan: [ROADMAP.md](ROADMAP.md).
 
 - [x] Queue, interceptor, backoff, dead letters, idempotency keys
 - [x] Status stream for Riverpod / Bloc (`pending` count, flush events)
-- [ ] Ready-made persistent storage (file / `shared_preferences`, web)
+- [x] Persistent storage: any key-value store, files
+- [ ] Web storage (`localStorage`)
 - [ ] Optional response cache for reads
 - [x] Jitter and `Retry-After` support
 - [ ] Flutter inspector widget for the queue and dead letters (separate package)
