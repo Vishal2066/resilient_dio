@@ -239,8 +239,7 @@ void main() {
     expect((await unordered.pending()).single.id, 'a');
   });
 
-  test('sends no idempotency header when idempotencyHeader is null',
-      () async {
+  test('sends no idempotency header when idempotencyHeader is null', () async {
     final noHeader = RequestQueue(
       storage: storage,
       dio: fakeDio(adapter),

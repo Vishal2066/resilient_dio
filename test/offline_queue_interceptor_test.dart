@@ -81,8 +81,7 @@ void main() {
     expect(await queue.pending(), hasLength(1));
   });
 
-  test('queues a write that times out, keeping its idempotency key',
-      () async {
+  test('queues a write that times out, keeping its idempotency key', () async {
     adapter.script.add(timeout());
 
     final e = await failing(postOrder());
