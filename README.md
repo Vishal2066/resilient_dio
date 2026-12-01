@@ -58,6 +58,8 @@ Tune retries with `RetryPolicy(maxAttempts: ..., baseDelay: ..., maxDelay: ..., 
 Queued requests are replayed in the order they were queued, and with the
 default `preserveOrder: true` a request waiting for its retry delay holds back
 the ones behind it. A request that becomes a dead letter stops blocking.
+`FlushResult.notDue` counts requests whose own retry wait hasn't finished;
+`FlushResult.heldBack` counts the ones behind a stop that weren't tried.
 New live requests are not held back by the queue: a write sent while older
 ones are still queued can reach the server first. If that matters for your
 API, call `flush()` before sending, or check `pending()`.

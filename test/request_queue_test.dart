@@ -123,7 +123,8 @@ void main() {
 
     expect(result.stoppedOffline, isTrue);
     expect(result.retryLater, 1);
-    expect(result.notDue, 2);
+    expect(result.notDue, 0);
+    expect(result.heldBack, 2);
     expect(adapter.requests, hasLength(1));
     expect((await queue.pending()).map((r) => r.id), ['a', 'b', 'c']);
   });
@@ -189,12 +190,14 @@ void main() {
     final first = await queue.flush();
 
     expect(first.retryLater, 1);
-    expect(first.notDue, 2);
+    expect(first.notDue, 0);
+    expect(first.heldBack, 2);
     expect(first.stoppedOffline, isFalse);
     expect(adapter.requests, hasLength(1));
 
     final early = await queue.flush();
-    expect(early.notDue, 3);
+    expect(early.notDue, 1);
+    expect(early.heldBack, 2);
     expect(adapter.requests, hasLength(1));
 
     clock.advance(const Duration(seconds: 2));
@@ -236,6 +239,7 @@ void main() {
 
     final second = await unordered.flush();
     expect(second.notDue, 1);
+    expect(second.heldBack, 0);
     expect((await unordered.pending()).single.id, 'a');
   });
 
@@ -270,10 +274,33 @@ void main() {
     expect((await queue.pending()).single.attempts, 1);
   });
 
+  test('retryDeadLetter is false for a cleared dead letter', () async {
+    adapter.script.add(status(422));
+    await queue.enqueue(request('a'));
+    await queue.flush();
+    final dead = (await queue.deadLetters()).single;
+
+    await storage.clear();
+
+    expect(await queue.retryDeadLetter(dead), isFalse);
+    expect(await queue.pending(), isEmpty);
+  });
+
+  test('retryDeadLetter with a stale copy revives only once', () async {
+    adapter.script.add(status(422));
+    await queue.enqueue(request('a'));
+    await queue.flush();
+    final dead = (await queue.deadLetters()).single;
+
+    expect(await queue.retryDeadLetter(dead), isTrue);
+    expect(await queue.retryDeadLetter(dead), isFalse);
+    expect((await queue.pending()).single.attempts, 0);
+  });
+
   test('FlushResult.toString lists the counts', () {
     expect(
-      const FlushResult(sent: 1, dead: 2).toString(),
-      allOf(contains('sent: 1'), contains('dead: 2')),
+      const FlushResult(sent: 1, dead: 2, heldBack: 3).toString(),
+      allOf(contains('sent: 1'), contains('dead: 2'), contains('heldBack: 3')),
     );
   });
 }
