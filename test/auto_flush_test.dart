@@ -36,7 +36,7 @@ void withQueue(
 
 /// Lets futures, microtasks and zero-length timers finish.
 void settle(FakeAsync async) {
-  for (var i = 0; i < 10; i++) {
+  for (var i = 0; i < 100; i++) {
     async.elapse(Duration.zero);
     async.flushMicrotasks();
   }

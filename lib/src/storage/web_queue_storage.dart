@@ -21,8 +21,7 @@ class WebQueueStorage extends KeyValueQueueStorage {
     super.onCorruptData,
   }) : super(
           read: () async => web.window.localStorage.getItem(key),
-          write: (value) async =>
-              web.window.localStorage.setItem(key, value),
+          write: (value) async => web.window.localStorage.setItem(key, value),
         );
 
   /// The `localStorage` key the queue is saved under.
