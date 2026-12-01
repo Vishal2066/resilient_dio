@@ -1,0 +1,252 @@
+import 'package:dio/dio.dart';
+
+import 'queued_request.dart';
+import 'retry_policy.dart';
+import 'storage/queue_storage.dart';
+
+/// Keys this package reads from [RequestOptions.extra].
+abstract final class ResilientDioExtra {
+  /// Set on requests sent by [RequestQueue.flush]. They are never queued
+  /// again by the interceptor, because the queue already tracks them.
+  static const replay = 'resilient_dio.replay';
+
+  /// Set to `true` on a request to keep it out of the queue.
+  static const skipQueue = 'resilient_dio.skip_queue';
+}
+
+/// Counts from one [RequestQueue.flush].
+class FlushResult {
+  /// Creates a flush result.
+  const FlushResult({
+    this.sent = 0,
+    this.retryLater = 0,
+    this.dead = 0,
+    this.notDue = 0,
+    this.heldBack = 0,
+    this.stoppedOffline = false,
+  });
+
+  /// Requests delivered and removed from the queue.
+  final int sent;
+
+  /// Requests that failed again and will be retried after a delay.
+  final int retryLater;
+
+  /// Requests moved to the dead-letter list during this flush.
+  final int dead;
+
+  /// Requests skipped because their own retry wait has not finished yet.
+  final int notDue;
+
+  /// Requests not tried because the flush stopped before reaching them: the
+  /// server was unreachable, or (with [RequestQueue.preserveOrder]) an
+  /// earlier request is still waiting for its retry. They may well be due.
+  final int heldBack;
+
+  /// `true` when the flush stopped early because the server was unreachable.
+  final bool stoppedOffline;
+
+  @override
+  String toString() => 'FlushResult(sent: $sent, retryLater: $retryLater, '
+      'dead: $dead, notDue: $notDue, heldBack: $heldBack, '
+      'stoppedOffline: $stoppedOffline)';
+}
+
+/// Stores failed requests and sends them again.
+///
+/// Call [flush] when connectivity returns, when the app resumes, or on a
+/// timer. Only one flush runs at a time; calling [flush] during a flush
+/// returns the running one.
+class RequestQueue {
+  /// Creates a queue that sends requests through [dio].
+  ///
+  /// [clock] is for tests; it defaults to [DateTime.now].
+  RequestQueue({
+    required this.storage,
+    required Dio dio,
+    this.policy = const RetryPolicy(),
+    this.idempotencyHeader = 'Idempotency-Key',
+    this.preserveOrder = true,
+    this.excludedHeaders = const {'authorization', 'cookie'},
+    DateTime Function()? clock,
+  })  : _dio = dio,
+        _clock = clock ?? DateTime.now;
+
+  /// Where requests are kept.
+  final QueueStorage storage;
+
+  /// Which failures to retry and how long to wait.
+  final RetryPolicy policy;
+
+  /// Header that carries [QueuedRequest.idempotencyKey] on every attempt.
+  ///
+  /// Set to `null` to send no idempotency header at all. Do this on web when
+  /// your API's CORS settings don't allow the header: browsers send a
+  /// preflight for custom headers, and a rejected preflight looks like a
+  /// connection error, so every write would be queued and never delivered.
+  final String? idempotencyHeader;
+
+  /// Whether requests must reach the server in the order they were queued.
+  ///
+  /// When `true` (the default), a flush stops at the first request that is
+  /// waiting for its retry delay or fails with a temporary error, so a later
+  /// request can never overtake an earlier one. When `false`, the flush skips
+  /// such a request and goes on with the next.
+  ///
+  /// Either way, a request that becomes a dead letter no longer blocks the
+  /// ones behind it.
+  final bool preserveOrder;
+
+  /// Header names (any case) that are never saved with a queued request.
+  ///
+  /// Defaults to `authorization` and `cookie`, so tokens are not written to
+  /// storage. Replays go through the same Dio instance, so your auth
+  /// interceptor adds a fresh token when the request is sent again.
+  final Set<String> excludedHeaders;
+
+  final Dio _dio;
+  final DateTime Function() _clock;
+  Future<FlushResult>? _running;
+
+  /// The current time, from the clock given to the constructor.
+  DateTime now() => _clock();
+
+  /// Saves [request] at the end of the queue.
+  Future<void> enqueue(QueuedRequest request) => storage.add(request);
+
+  /// Requests waiting to be sent, oldest first.
+  Future<List<QueuedRequest>> pending() => storage.pending();
+
+  /// Requests that were given up on.
+  Future<List<QueuedRequest>> deadLetters() => storage.deadLetters();
+
+  /// Sends pending requests that are due, oldest first.
+  ///
+  /// * Success: the request is removed.
+  /// * Temporary failure: the request waits [RetryPolicy.delayFor] and stays.
+  ///   With [preserveOrder], the flush stops there.
+  /// * Permanent failure, or [RetryPolicy.maxAttempts] reached: the request
+  ///   becomes a dead letter.
+  /// * Server unreachable: the flush stops and the rest wait for next time.
+  Future<FlushResult> flush() {
+    return _running ??= _flush().whenComplete(() => _running = null);
+  }
+
+  Future<FlushResult> _flush() async {
+    var sent = 0;
+    var retryLater = 0;
+    var dead = 0;
+    var notDue = 0;
+    var heldBack = 0;
+    var stoppedOffline = false;
+
+    final items = await storage.pending();
+    for (var i = 0; i < items.length; i++) {
+      final request = items[i];
+      final startedAt = now();
+      if (!request.isDue(startedAt)) {
+        notDue++;
+        if (preserveOrder) {
+          heldBack += items.length - i - 1;
+          break;
+        }
+        continue;
+      }
+
+      try {
+        await _send(request);
+        await storage.remove(request.id);
+        sent++;
+      } on DioException catch (error) {
+        final attempts = request.attempts + 1;
+        final message = _describe(error);
+        final keep = policy.isRetryable(error) && attempts < policy.maxAttempts;
+        if (keep) {
+          await storage.update(request.copyWith(
+            attempts: attempts,
+            nextAttemptAt: startedAt.add(policy.delayFor(attempts)),
+            lastError: message,
+          ));
+          retryLater++;
+        } else {
+          await storage.update(request.copyWith(
+            attempts: attempts,
+            lastError: message,
+            isDead: true,
+          ));
+          dead++;
+        }
+
+        final offline = policy.isConnectivityError(error);
+        if (offline || (keep && preserveOrder)) {
+          stoppedOffline = offline;
+          heldBack += items.length - i - 1;
+          break;
+        }
+      }
+    }
+
+    return FlushResult(
+      sent: sent,
+      retryLater: retryLater,
+      dead: dead,
+      notDue: notDue,
+      heldBack: heldBack,
+      stoppedOffline: stoppedOffline,
+    );
+  }
+
+  /// Moves a dead letter back into the queue with its attempts reset.
+  ///
+  /// Looks up the stored dead letter with [request]'s id, so an out-of-date
+  /// copy of the request is fine. Returns `false` and changes nothing if no
+  /// dead letter with that id is stored (for example, it was already
+  /// revived, or the queue was cleared).
+  Future<bool> retryDeadLetter(QueuedRequest request) async {
+    final stored = (await storage.deadLetters())
+        .where((r) => r.id == request.id)
+        .firstOrNull;
+    if (stored == null) return false;
+    await storage.update(QueuedRequest(
+      id: stored.id,
+      idempotencyKey: stored.idempotencyKey,
+      method: stored.method,
+      uri: stored.uri,
+      headers: stored.headers,
+      data: stored.data,
+      createdAt: stored.createdAt,
+    ));
+    return true;
+  }
+
+  Future<void> _send(QueuedRequest request) {
+    final header = idempotencyHeader;
+    final headers = <String, Object?>{
+      ...request.headers,
+      if (header != null) header: request.idempotencyKey,
+    };
+    return _dio.requestUri<Object?>(
+      Uri.parse(request.uri),
+      data: request.data,
+      options: Options(
+        method: request.method,
+        headers: headers,
+        extra: {ResilientDioExtra.replay: true},
+      ),
+    );
+  }
+}
+
+String _describe(DioException error) {
+  final code = error.response?.statusCode;
+  final buffer = StringBuffer(error.type.name);
+  if (code != null) buffer.write(' $code');
+  final message = error.message;
+  final cause = error.error;
+  if (message != null && message.isNotEmpty) {
+    buffer.write(': $message');
+  } else if (cause != null) {
+    buffer.write(': $cause');
+  }
+  return buffer.toString();
+}

@@ -1,0 +1,24 @@
+name: resilient_dio
+description: >-
+  Offline request queue for Dio. Failed writes are saved, replayed with
+  backoff and idempotency keys, and moved to a dead-letter list when they
+  can't be delivered.
+version: 0.1.0-dev.1
+repository: https://github.com/Vishal2066/resilient_dio
+issue_tracker: https://github.com/Vishal2066/resilient_dio/issues
+topics:
+  - dio
+  - offline
+  - network
+  - retry
+  - http
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  dio: ^5.7.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0
