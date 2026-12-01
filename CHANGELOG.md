@@ -17,5 +17,7 @@
   (`excludedHeaders`).
 - `idempotencyHeader: null` turns the header off (for web APIs whose CORS
   settings don't allow it).
-- `retryDeadLetter` returns whether the request was revived and ignores
-  requests that are not dead letters.
+- `retryDeadLetter` returns whether the request was revived. It checks the
+  stored dead letter, so a stale or already-revived copy returns `false`.
+- `FlushResult.heldBack` counts requests the flush didn't reach because it
+  stopped early; `notDue` now only counts requests still waiting themselves.
