@@ -46,6 +46,7 @@ void main() {
 
   test('a successful flush reports start, delivery and finish', () async {
     await queue.enqueue(request('a'));
+    await pumpEventQueue();
     events.clear();
 
     await queue.flush();
@@ -89,6 +90,16 @@ void main() {
     expect(statuses.last, const QueueStatus(pending: 1));
   });
 
+  test('quick changes are combined into one status update', () async {
+    await queue.enqueue(request('a'));
+    await queue.enqueue(request('b'));
+    await queue.clear();
+    await pumpEventQueue();
+
+    expect(statuses.last, const QueueStatus());
+    expect(statuses.length, lessThan(3));
+  });
+
   test('isFlushing is true only while a flush runs', () async {
     await queue.enqueue(request('a'));
 
@@ -102,7 +113,9 @@ void main() {
 
   test('status only reports changes', () async {
     await queue.enqueue(request('a'));
+    await pumpEventQueue();
     await queue.clear();
+    await pumpEventQueue();
     await queue.clear();
     await pumpEventQueue();
 

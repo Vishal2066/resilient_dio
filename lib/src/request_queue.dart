@@ -119,7 +119,8 @@ class RequestQueue {
   /// The queue's counts, sent whenever they change.
   ///
   /// The stream starts with the next change; use [currentStatus] for the
-  /// value right now.
+  /// value right now. Changes that happen close together may arrive as one
+  /// update with the latest counts.
   Stream<QueueStatus> get status => _status.stream;
 
   /// Whether a flush is running.
