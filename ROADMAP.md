@@ -14,17 +14,15 @@ Don't start them separately; review and merge those PRs in order instead.
 - [x] Persistent storage: key-value adapter (shared_preferences, Hive...) and
       file storage for mobile/desktop
 - [x] Web storage (`localStorage`) and tests in Chrome in CI
-- [ ] Release prep: pub.dev metadata, publish dry-run, pana score, tag-based
-      publishing **(in progress)**
+- [x] Release prep: pub.dev metadata, publish dry-run, pana score, tag-based
+      publishing (first publish by hand: see RELEASE.md)
 
 ## 0.2.0
 
+- [ ] CI: lower the pana `--exit-code-threshold` to 0 (possible once `main`
+      has the pubspec, i.e. after PR #1 is merged)
 - [ ] Response cache for reads: cache-first / network-first, expiry time
 - [ ] Flutter example app (offline demo)
-- [ ] `retryDeadLetter` checks storage, not the caller's copy (review note on
-      PR #1)
-- [ ] `FlushResult.notDue` wording / separate count for held-back requests
-      (review note on PR #1)
 
 ## 0.3.0
 

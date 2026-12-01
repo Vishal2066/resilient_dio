@@ -56,3 +56,20 @@ jobs:
         run: dart pub get
       - name: Test in Chrome
         run: dart test -p chrome
+
+  release-check:
+    name: Publish dry run + pana
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - name: Install dependencies
+        run: dart pub get
+      - name: Publish dry run
+        run: dart pub publish --dry-run
+      - name: Package score (pana)
+        run: |
+          dart pub global activate pana
+          # Threshold 10: pana checks that the repo's `main` has a pubspec,
+          # which is only true once PR #1 is merged. Set it to 0 after that.
+          dart pub global run pana --no-warning --exit-code-threshold 10 .
