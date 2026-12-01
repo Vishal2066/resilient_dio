@@ -54,6 +54,25 @@ void main() {
       expect(request.headers.keys, isNot(contains('X-Empty')));
     });
 
+    test('drops excluded headers in any case', () {
+      final request = QueuedRequest.tryFromRequestOptions(
+        options(
+          data: 'hello',
+          headers: {
+            'Authorization': 'Bearer x',
+            'COOKIE': 'a=b',
+            'X-Trace': '1',
+          },
+        ),
+        id: 'a',
+        idempotencyKey: 'k',
+        createdAt: createdAt,
+        excludeHeaders: {'authorization', 'Cookie'},
+      )!;
+
+      expect(request.headers, {'X-Trace': '1'});
+    });
+
     test('accepts null, string, number and list bodies', () {
       for (final data in <Object?>[
         null,

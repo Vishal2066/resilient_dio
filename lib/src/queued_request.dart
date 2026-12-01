@@ -27,19 +27,26 @@ class QueuedRequest {
   ///
   /// Returns `null` when the body can't be stored as JSON, for example
   /// `FormData` or a stream.
+  ///
+  /// Headers named in [excludeHeaders] (any case) are left out, as is
+  /// `content-length`.
   static QueuedRequest? tryFromRequestOptions(
     RequestOptions options, {
     required String id,
     required String idempotencyKey,
     required DateTime createdAt,
+    Set<String> excludeHeaders = const {},
   }) {
     final data = options.data;
     if (!_isJsonEncodable(data)) return null;
 
+    final skip = {
+      Headers.contentLengthHeader,
+      for (final name in excludeHeaders) name.toLowerCase(),
+    };
     final headers = <String, String>{};
     options.headers.forEach((key, value) {
-      if (value == null) return;
-      if (key.toLowerCase() == Headers.contentLengthHeader) return;
+      if (value == null || skip.contains(key.toLowerCase())) return;
       headers[key] = value.toString();
     });
 
@@ -87,7 +94,7 @@ class QueuedRequest {
   /// Full request URI, including base URL and query parameters.
   final String uri;
 
-  /// Request headers, without `content-length`.
+  /// Request headers, without `content-length` or excluded headers.
   final Map<String, String> headers;
 
   /// JSON-encodable request body.

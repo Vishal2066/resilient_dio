@@ -44,7 +44,7 @@ final result = await queue.flush();
 | Read (`GET`, `HEAD`) fails | Passes through, not queued |
 | Body is `FormData` or a stream | Passes through, not queued |
 | `flush()`: replay succeeds | Removed from the queue |
-| `flush()`: replay fails temporarily | Waits 2 s, 4 s, 8 s... (up to 5 min) before the next try |
+| `flush()`: replay fails temporarily | Waits 2 s, 4 s, 8 s... (up to 5 min) before the next try. The flush stops there, so later requests never overtake it (`preserveOrder: false` to skip ahead instead) |
 | `flush()`: permanent failure, or 5 attempts used | Moved to `deadLetters()`; `retryDeadLetter()` puts it back |
 | `flush()`: server unreachable | Stops early; the rest wait for the next flush |
 
@@ -52,6 +52,31 @@ Skip the queue for one request with
 `Options(extra: {ResilientDioExtra.skipQueue: true})`.
 
 Tune retries with `RetryPolicy(maxAttempts: ..., baseDelay: ..., maxDelay: ..., retryStatusCodes: {...})`.
+
+### Order
+
+Queued requests are replayed in the order they were queued, and with the
+default `preserveOrder: true` a request waiting for its retry delay holds back
+the ones behind it. A request that becomes a dead letter stops blocking.
+New live requests are not held back by the queue: a write sent while older
+ones are still queued can reach the server first. If that matters for your
+API, call `flush()` before sending, or check `pending()`.
+
+### Auth headers
+
+`Authorization` and `Cookie` are not saved with queued requests
+(`excludedHeaders` changes the list). Replays go through the same Dio
+instance, so your auth interceptor adds a fresh token when they are sent.
+
+### Web
+
+The `Idempotency-Key` header is a custom header, so browsers send a CORS
+preflight for it. If your API doesn't allow it in
+`Access-Control-Allow-Headers`, the browser blocks the request, Dio reports a
+connection error, and the write is queued but can never be delivered. Either
+allow the header on the server, or turn it off with
+`RequestQueue(idempotencyHeader: null)` (writes are then not protected from
+duplicates).
 
 ## Storage
 

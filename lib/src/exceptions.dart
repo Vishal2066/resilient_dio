@@ -4,8 +4,9 @@ import 'queued_request.dart';
 
 /// Set as [DioException.error] when a failed request was queued.
 ///
-/// The request has not reached the server yet, but it will be sent again by
-/// the next successful flush.
+/// The request may not have reached the server. After a timeout or a 502 or
+/// 504 the server may already have processed it, which is why every attempt
+/// carries the same idempotency key. It will be sent again by a later flush.
 class RequestQueuedException implements Exception {
   /// Creates the exception for [request], which failed with [cause].
   const RequestQueuedException(this.request, this.cause);

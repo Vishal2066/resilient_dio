@@ -81,6 +81,63 @@ void main() {
     expect(await queue.pending(), hasLength(1));
   });
 
+  test('queues a write that times out, keeping its idempotency key',
+      () async {
+    adapter.script.add(timeout());
+
+    final e = await failing(postOrder());
+
+    expect(e.isQueued, isTrue);
+    expect(e.type, DioExceptionType.receiveTimeout);
+    final stored = (await queue.pending()).single;
+    expect(stored.idempotencyKey, 'id-1');
+  });
+
+  test('does not store authorization or cookie headers', () async {
+    adapter.script.add(offline());
+
+    await failing(
+      dio.post<Object?>(
+        '/orders',
+        data: {'item': 'tea'},
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer secret',
+            'Cookie': 'session=1',
+            'X-Trace': 'abc',
+          },
+        ),
+      ),
+    );
+
+    final stored = (await queue.pending()).single.headers;
+    final headers = {
+      for (final entry in stored.entries) entry.key.toLowerCase(): entry.value,
+    };
+    expect(headers['x-trace'], 'abc');
+    expect(headers.keys, isNot(contains('authorization')));
+    expect(headers.keys, isNot(contains('cookie')));
+  });
+
+  test('with idempotencyHeader null, no header is sent but writes queue',
+      () async {
+    final noHeader = RequestQueue(
+      storage: storage,
+      dio: dio,
+      idempotencyHeader: null,
+    );
+    dio.interceptors
+      ..clear()
+      ..add(OfflineQueueInterceptor(noHeader, idGenerator: sequentialIds()));
+    adapter.script.add(offline());
+
+    final e = await failing(postOrder());
+
+    expect(e.isQueued, isTrue);
+    expect(adapter.requests.single.headers['Idempotency-Key'], isNull);
+    expect((await noHeader.pending()).single.idempotencyKey, 'id-2');
+  });
+
   test('passes reads through when offline', () async {
     adapter.script.add(offline());
 

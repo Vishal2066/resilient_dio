@@ -170,13 +170,105 @@ void main() {
     await queue.flush();
 
     final dead = (await queue.deadLetters()).single;
-    await queue.retryDeadLetter(dead);
+    expect(await queue.retryDeadLetter(dead), isTrue);
 
     final revived = (await queue.pending()).single;
     expect(revived.attempts, 0);
     expect(revived.lastError, isNull);
     expect(revived.idempotencyKey, 'key-a');
     expect((await queue.flush()).sent, 1);
+  });
+
+  test('keeps order: later requests wait while an earlier one backs off',
+      () async {
+    adapter.script.add(status(503));
+    await queue.enqueue(request('a'));
+    await queue.enqueue(request('b'));
+    await queue.enqueue(request('c'));
+
+    final first = await queue.flush();
+
+    expect(first.retryLater, 1);
+    expect(first.notDue, 2);
+    expect(first.stoppedOffline, isFalse);
+    expect(adapter.requests, hasLength(1));
+
+    final early = await queue.flush();
+    expect(early.notDue, 3);
+    expect(adapter.requests, hasLength(1));
+
+    clock.advance(const Duration(seconds: 2));
+    expect((await queue.flush()).sent, 3);
+    expect(adapter.requests.map((r) => r.uri.path), [
+      '/orders/a',
+      '/orders/a',
+      '/orders/b',
+      '/orders/c',
+    ]);
+  });
+
+  test('a dead letter does not block the requests behind it', () async {
+    adapter.script.add(status(503));
+    await queue.enqueue(request('a', attempts: 2));
+    await queue.enqueue(request('b'));
+
+    final result = await queue.flush();
+
+    expect(result.dead, 1);
+    expect(result.sent, 1);
+  });
+
+  test('preserveOrder false: later requests overtake one that backs off',
+      () async {
+    final unordered = RequestQueue(
+      storage: storage,
+      dio: fakeDio(adapter),
+      preserveOrder: false,
+      clock: clock.call,
+    );
+    adapter.script.add(status(503));
+    await unordered.enqueue(request('a'));
+    await unordered.enqueue(request('b'));
+
+    final first = await unordered.flush();
+    expect(first.retryLater, 1);
+    expect(first.sent, 1);
+
+    final second = await unordered.flush();
+    expect(second.notDue, 1);
+    expect((await unordered.pending()).single.id, 'a');
+  });
+
+  test('sends no idempotency header when idempotencyHeader is null',
+      () async {
+    final noHeader = RequestQueue(
+      storage: storage,
+      dio: fakeDio(adapter),
+      idempotencyHeader: null,
+      clock: clock.call,
+    );
+    await noHeader.enqueue(
+      QueuedRequest(
+        id: 'a',
+        idempotencyKey: 'key-a',
+        method: 'POST',
+        uri: 'https://api.example.com/orders/a',
+        createdAt: clock.now,
+      ),
+    );
+
+    await noHeader.flush();
+
+    expect(adapter.requests.single.headers['Idempotency-Key'], isNull);
+  });
+
+  test('retryDeadLetter ignores a request that is not dead', () async {
+    await queue.enqueue(request('a', attempts: 1));
+
+    final revived = await queue.retryDeadLetter(request('a', attempts: 1));
+
+    expect(revived, isFalse);
+    expect((await queue.pending()).single.attempts, 1);
   });
 
   test('FlushResult.toString lists the counts', () {

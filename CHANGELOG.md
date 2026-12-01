@@ -6,3 +6,10 @@
   exponential backoff, a dead-letter list, and an early stop when offline.
 - `QueueStorage` interface and `MemoryQueueStorage`.
 - `RetryPolicy` for retryable errors, attempts and delays.
+- Strict replay order by default (`preserveOrder`).
+- `Authorization` and `Cookie` are not stored with queued requests
+  (`excludedHeaders`).
+- `idempotencyHeader: null` turns the header off (for web APIs whose CORS
+  settings don't allow it).
+- `retryDeadLetter` returns whether the request was revived and ignores
+  requests that are not dead letters.

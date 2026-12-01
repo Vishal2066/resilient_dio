@@ -59,6 +59,8 @@ class RequestQueue {
     required Dio dio,
     this.policy = const RetryPolicy(),
     this.idempotencyHeader = 'Idempotency-Key',
+    this.preserveOrder = true,
+    this.excludedHeaders = const {'authorization', 'cookie'},
     DateTime Function()? clock,
   })  : _dio = dio,
         _clock = clock ?? DateTime.now;
@@ -70,7 +72,30 @@ class RequestQueue {
   final RetryPolicy policy;
 
   /// Header that carries [QueuedRequest.idempotencyKey] on every attempt.
-  final String idempotencyHeader;
+  ///
+  /// Set to `null` to send no idempotency header at all. Do this on web when
+  /// your API's CORS settings don't allow the header: browsers send a
+  /// preflight for custom headers, and a rejected preflight looks like a
+  /// connection error, so every write would be queued and never delivered.
+  final String? idempotencyHeader;
+
+  /// Whether requests must reach the server in the order they were queued.
+  ///
+  /// When `true` (the default), a flush stops at the first request that is
+  /// waiting for its retry delay or fails with a temporary error, so a later
+  /// request can never overtake an earlier one. When `false`, the flush skips
+  /// such a request and goes on with the next.
+  ///
+  /// Either way, a request that becomes a dead letter no longer blocks the
+  /// ones behind it.
+  final bool preserveOrder;
+
+  /// Header names (any case) that are never saved with a queued request.
+  ///
+  /// Defaults to `authorization` and `cookie`, so tokens are not written to
+  /// storage. Replays go through the same Dio instance, so your auth
+  /// interceptor adds a fresh token when the request is sent again.
+  final Set<String> excludedHeaders;
 
   final Dio _dio;
   final DateTime Function() _clock;
@@ -88,10 +113,11 @@ class RequestQueue {
   /// Requests that were given up on.
   Future<List<QueuedRequest>> deadLetters() => storage.deadLetters();
 
-  /// Sends every pending request that is due, oldest first.
+  /// Sends pending requests that are due, oldest first.
   ///
   /// * Success: the request is removed.
   /// * Temporary failure: the request waits [RetryPolicy.delayFor] and stays.
+  ///   With [preserveOrder], the flush stops there.
   /// * Permanent failure, or [RetryPolicy.maxAttempts] reached: the request
   ///   becomes a dead letter.
   /// * Server unreachable: the flush stops and the rest wait for next time.
@@ -104,12 +130,17 @@ class RequestQueue {
     var retryLater = 0;
     var dead = 0;
     var notDue = 0;
+    var stoppedOffline = false;
 
     final items = await storage.pending();
     for (var i = 0; i < items.length; i++) {
       final request = items[i];
       final startedAt = now();
       if (!request.isDue(startedAt)) {
+        if (preserveOrder) {
+          notDue += items.length - i;
+          break;
+        }
         notDue++;
         continue;
       }
@@ -121,7 +152,8 @@ class RequestQueue {
       } on DioException catch (error) {
         final attempts = request.attempts + 1;
         final message = _describe(error);
-        if (policy.isRetryable(error) && attempts < policy.maxAttempts) {
+        final keep = policy.isRetryable(error) && attempts < policy.maxAttempts;
+        if (keep) {
           await storage.update(request.copyWith(
             attempts: attempts,
             nextAttemptAt: startedAt.add(policy.delayFor(attempts)),
@@ -136,16 +168,12 @@ class RequestQueue {
           ));
           dead++;
         }
-        if (policy.isConnectivityError(error)) {
-          final rest = items.skip(i + 1);
-          notDue += rest.length;
-          return FlushResult(
-            sent: sent,
-            retryLater: retryLater,
-            dead: dead,
-            notDue: notDue,
-            stoppedOffline: true,
-          );
+
+        final offline = policy.isConnectivityError(error);
+        if (offline || (keep && preserveOrder)) {
+          stoppedOffline = offline;
+          notDue += items.length - i - 1;
+          break;
         }
       }
     }
@@ -155,12 +183,16 @@ class RequestQueue {
       retryLater: retryLater,
       dead: dead,
       notDue: notDue,
+      stoppedOffline: stoppedOffline,
     );
   }
 
   /// Moves a dead letter back into the queue with its attempts reset.
-  Future<void> retryDeadLetter(QueuedRequest request) {
-    return storage.update(QueuedRequest(
+  ///
+  /// Returns `false` and changes nothing if [request] is not a dead letter.
+  Future<bool> retryDeadLetter(QueuedRequest request) async {
+    if (!request.isDead) return false;
+    await storage.update(QueuedRequest(
       id: request.id,
       idempotencyKey: request.idempotencyKey,
       method: request.method,
@@ -169,12 +201,14 @@ class RequestQueue {
       data: request.data,
       createdAt: request.createdAt,
     ));
+    return true;
   }
 
   Future<void> _send(QueuedRequest request) {
+    final header = idempotencyHeader;
     final headers = <String, Object?>{
       ...request.headers,
-      idempotencyHeader: request.idempotencyKey,
+      if (header != null) header: request.idempotencyKey,
     };
     return _dio.requestUri<Object?>(
       Uri.parse(request.uri),
