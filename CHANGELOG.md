@@ -1,5 +1,8 @@
 ## 0.1.0-dev.1
 
+- `RequestQueue.events` (sealed `QueueEvent` classes) and
+  `RequestQueue.status` (`QueueStatus`: pending, dead, isFlushing), plus
+  `currentStatus()`, `isFlushing`, `clear()` and `dispose()`.
 - `OfflineQueueInterceptor`: adds an `Idempotency-Key` header to writes and
   queues writes that fail offline or with 408, 429, 502, 503 or 504.
 - `RequestQueue.flush()`: replays queued requests oldest first, with

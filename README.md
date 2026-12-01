@@ -78,6 +78,45 @@ allow the header on the server, or turn it off with
 `RequestQueue(idempotencyHeader: null)` (writes are then not protected from
 duplicates).
 
+## Showing queue state in the UI
+
+`queue.status` sends a `QueueStatus` (`pending`, `dead`, `isFlushing`)
+whenever the counts change, and `queue.events` sends every step
+(`RequestQueued`, `FlushStarted`, `RequestDelivered`, `RequestRetryScheduled`,
+`RequestDeadLettered`, `DeadLetterRevived`, `FlushFinished`). The events are a
+sealed class, so a `switch` over them is checked by the compiler.
+
+Riverpod:
+
+```dart
+final queueStatusProvider = StreamProvider<QueueStatus>((ref) async* {
+  final queue = ref.watch(requestQueueProvider);
+  yield await queue.currentStatus();
+  yield* queue.status;
+});
+```
+
+Bloc:
+
+```dart
+class QueueStatusCubit extends Cubit<QueueStatus> {
+  QueueStatusCubit(RequestQueue queue) : super(const QueueStatus()) {
+    queue.currentStatus().then(emit);
+    _subscription = queue.status.listen(emit);
+  }
+
+  late final StreamSubscription<QueueStatus> _subscription;
+
+  @override
+  Future<void> close() async {
+    await _subscription.cancel();
+    return super.close();
+  }
+}
+```
+
+Call `queue.dispose()` when the queue is no longer needed.
+
 ## Storage
 
 `MemoryQueueStorage` keeps the queue in memory only. To survive app restarts,
@@ -86,8 +125,11 @@ implement `QueueStorage` with your own database; `QueuedRequest` has
 
 ## Roadmap
 
+Full plan: [ROADMAP.md](ROADMAP.md).
+
+
 - [x] Queue, interceptor, backoff, dead letters, idempotency keys
-- [ ] Status stream for Riverpod / Bloc (`pending` count, flush events)
+- [x] Status stream for Riverpod / Bloc (`pending` count, flush events)
 - [ ] Ready-made persistent storage (file / `shared_preferences`, web)
 - [ ] Optional response cache for reads
 - [ ] Jitter and `Retry-After` support
