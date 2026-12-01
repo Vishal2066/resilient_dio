@@ -1,5 +1,6 @@
 # resilient_dio
 
+[![pub package](https://img.shields.io/pub/v/resilient_dio.svg)](https://pub.dev/packages/resilient_dio)
 [![CI](https://github.com/Vishal2066/resilient_dio/actions/workflows/ci.yml/badge.svg)](https://github.com/Vishal2066/resilient_dio/actions/workflows/ci.yml)
 
 Offline request queue for [Dio](https://pub.dev/packages/dio).
@@ -11,7 +12,13 @@ can drop duplicates.
 
 Pure Dart: works on Android, iOS, web, macOS, Windows and Linux.
 
-> Status: early development (`0.1.0-dev`). The API may change.
+> Status: 0.1.0, the first release. The API may still change before 1.0.
+
+## Install
+
+```bash
+dart pub add resilient_dio
+```
 
 ## Usage
 

@@ -56,3 +56,18 @@ jobs:
         run: dart pub get
       - name: Test in Chrome
         run: dart test -p chrome
+
+  release-check:
+    name: Publish dry run + pana
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - name: Install dependencies
+        run: dart pub get
+      - name: Publish dry run
+        run: dart pub publish --dry-run
+      - name: Package score (pana)
+        run: |
+          dart pub global activate pana
+          dart pub global run pana --no-warning --exit-code-threshold 0 .

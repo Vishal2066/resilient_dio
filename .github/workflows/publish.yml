@@ -1,0 +1,14 @@
+# Publishes to pub.dev when a tag like v0.1.1 is pushed.
+# Setup (once, after the first manual publish): see RELEASE.md.
+name: Publish to pub.dev
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+' # must match the pub.dev tag pattern v{{version}}
+
+jobs:
+  publish:
+    permissions:
+      id-token: write # OIDC: pub.dev trusts GitHub, no secret token stored
+    uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1

@@ -14,8 +14,8 @@ Don't start them separately; review and merge those PRs in order instead.
 - [x] Persistent storage: key-value adapter (shared_preferences, Hive...) and
       file storage for mobile/desktop
 - [x] Web storage (`localStorage`) and tests in Chrome in CI
-- [ ] Release prep: pub.dev metadata, publish dry-run, pana score, tag-based
-      publishing **(in progress)**
+- [x] Release prep: pub.dev metadata, publish dry-run, pana score, tag-based
+      publishing (first publish by hand: see RELEASE.md)
 
 ## 0.2.0
 
