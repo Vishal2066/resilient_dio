@@ -70,14 +70,16 @@ class AutoFlush {
 
   /// Stops all timers and listeners. [start] can be called again later.
   Future<void> stop() async {
+    final triggerSubscription = _triggerSubscription;
+    final eventSubscription = _eventSubscription;
     _ticker?.cancel();
     _ticker = null;
     _wakeUp?.cancel();
     _wakeUp = null;
-    await _triggerSubscription?.cancel();
     _triggerSubscription = null;
-    await _eventSubscription?.cancel();
     _eventSubscription = null;
+    await triggerSubscription?.cancel();
+    await eventSubscription?.cancel();
   }
 
   /// Flushes now. Returns `null` if not running or if the flush failed.
