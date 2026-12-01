@@ -7,6 +7,7 @@ library;
 
 export 'src/exceptions.dart';
 export 'src/offline_queue_interceptor.dart';
+export 'src/queue_event.dart';
 export 'src/queued_request.dart';
 export 'src/request_queue.dart';
 export 'src/retry_policy.dart';

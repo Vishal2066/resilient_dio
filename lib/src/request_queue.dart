@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 
+import 'queue_event.dart';
 import 'queued_request.dart';
 import 'retry_policy.dart';
 import 'storage/queue_storage.dart';
@@ -57,6 +60,9 @@ class FlushResult {
 /// Call [flush] when connectivity returns, when the app resumes, or on a
 /// timer. Only one flush runs at a time; calling [flush] during a flush
 /// returns the running one.
+///
+/// Listen to [events] for each step, or [status] for counts to show in the
+/// UI. Call [dispose] when the queue is no longer needed.
 class RequestQueue {
   /// Creates a queue that sends requests through [dio].
   ///
@@ -107,12 +113,57 @@ class RequestQueue {
   final Dio _dio;
   final DateTime Function() _clock;
   Future<FlushResult>? _running;
+  final StreamController<QueueEvent> _events =
+      StreamController<QueueEvent>.broadcast();
+  final StreamController<QueueStatus> _status =
+      StreamController<QueueStatus>.broadcast();
+  QueueStatus? _lastStatus;
+  Future<void> _statusChain = Future<void>.value();
+
+  /// Every change to the queue, as it happens.
+  Stream<QueueEvent> get events => _events.stream;
+
+  /// The queue's counts, sent whenever they change.
+  ///
+  /// The stream starts with the next change; use [currentStatus] for the
+  /// value right now. Changes that happen close together may arrive as one
+  /// update with the latest counts.
+  Stream<QueueStatus> get status => _status.stream;
+
+  /// Whether a flush is running.
+  bool get isFlushing => _running != null;
 
   /// The current time, from the clock given to the constructor.
   DateTime now() => _clock();
 
+  /// Reads the counts from storage.
+  Future<QueueStatus> currentStatus() async {
+    final pending = await storage.pending();
+    final dead = await storage.deadLetters();
+    return QueueStatus(
+      pending: pending.length,
+      dead: dead.length,
+      isFlushing: isFlushing,
+    );
+  }
+
   /// Saves [request] at the end of the queue.
-  Future<void> enqueue(QueuedRequest request) => storage.add(request);
+  Future<void> enqueue(QueuedRequest request) async {
+    await storage.add(request);
+    _emit(RequestQueued(request));
+  }
+
+  /// Deletes every queued request and dead letter.
+  Future<void> clear() async {
+    await storage.clear();
+    _publishStatus();
+  }
+
+  /// Closes [events] and [status]. The queue must not be used afterwards.
+  Future<void> dispose() async {
+    await _statusChain;
+    await Future.wait<void>([_events.close(), _status.close()]);
+  }
 
   /// Requests waiting to be sent, oldest first.
   Future<List<QueuedRequest>> pending() => storage.pending();
@@ -129,7 +180,19 @@ class RequestQueue {
   ///   becomes a dead letter.
   /// * Server unreachable: the flush stops and the rest wait for next time.
   Future<FlushResult> flush() {
-    return _running ??= _flush().whenComplete(() => _running = null);
+    return _running ??= _runFlush();
+  }
+
+  Future<FlushResult> _runFlush() async {
+    _emit(const FlushStarted());
+    try {
+      final result = await _flush();
+      _emit(FlushFinished(result));
+      return result;
+    } finally {
+      _running = null;
+      _publishStatus();
+    }
   }
 
   Future<FlushResult> _flush() async {
@@ -157,24 +220,29 @@ class RequestQueue {
         await _send(request);
         await storage.remove(request.id);
         sent++;
+        _emit(RequestDelivered(request));
       } on DioException catch (error) {
         final attempts = request.attempts + 1;
         final message = _describe(error);
         final keep = policy.isRetryable(error) && attempts < policy.maxAttempts;
         if (keep) {
-          await storage.update(request.copyWith(
+          final updated = request.copyWith(
             attempts: attempts,
             nextAttemptAt: startedAt.add(policy.delayFor(attempts)),
             lastError: message,
-          ));
+          );
+          await storage.update(updated);
           retryLater++;
+          _emit(RequestRetryScheduled(updated));
         } else {
-          await storage.update(request.copyWith(
+          final updated = request.copyWith(
             attempts: attempts,
             lastError: message,
             isDead: true,
-          ));
+          );
+          await storage.update(updated);
           dead++;
+          _emit(RequestDeadLettered(updated));
         }
 
         final offline = policy.isConnectivityError(error);
@@ -207,7 +275,7 @@ class RequestQueue {
         .where((r) => r.id == request.id)
         .firstOrNull;
     if (stored == null) return false;
-    await storage.update(QueuedRequest(
+    final revived = QueuedRequest(
       id: stored.id,
       idempotencyKey: stored.idempotencyKey,
       method: stored.method,
@@ -215,8 +283,32 @@ class RequestQueue {
       headers: stored.headers,
       data: stored.data,
       createdAt: stored.createdAt,
-    ));
+    );
+    await storage.update(revived);
+    _emit(DeadLetterRevived(revived));
     return true;
+  }
+
+  void _emit(QueueEvent event) {
+    if (_events.isClosed) return;
+    _events.add(event);
+    _publishStatus();
+  }
+
+  /// Recomputes the status after the previous recompute finished, so
+  /// listeners never see an older count after a newer one.
+  void _publishStatus() {
+    _statusChain = _statusChain.then((_) async {
+      if (_status.isClosed) return;
+      try {
+        final next = await currentStatus();
+        if (next == _lastStatus || _status.isClosed) return;
+        _lastStatus = next;
+        _status.add(next);
+      } on Object catch (error, stackTrace) {
+        if (!_status.isClosed) _status.addError(error, stackTrace);
+      }
+    });
   }
 
   Future<void> _send(QueuedRequest request) {
