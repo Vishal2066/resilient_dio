@@ -152,6 +152,7 @@ Call `queue.dispose()` when the queue is no longer needed.
 | `MemoryQueueStorage` | `resilient_dio.dart` | No | All |
 | `KeyValueQueueStorage` | `resilient_dio.dart` | Yes | All (you give it `read` / `write`) |
 | `FileQueueStorage` | `resilient_dio/io.dart` | Yes | Android, iOS, macOS, Windows, Linux, servers |
+| `WebQueueStorage` | `resilient_dio/web.dart` | Yes (until site data is cleared) | Web |
 
 `KeyValueQueueStorage` works with any store that can save a string:
 
@@ -173,7 +174,20 @@ final dir = await getApplicationSupportDirectory(); // path_provider
 final storage = FileQueueStorage(File('${dir.path}/resilient_dio.json'));
 ```
 
-Both keep the queue in memory after the first read and save the whole queue
+`WebQueueStorage` keeps the queue in the browser's `localStorage`
+(about 5 MB per site):
+
+```dart
+import 'package:resilient_dio/web.dart';
+
+final storage = WebQueueStorage();
+```
+
+In a Flutter app that targets web *and* mobile, pick one with a conditional
+import, or use `KeyValueQueueStorage` with shared_preferences, which works on
+both.
+
+All three keep the queue in memory after the first read and save the whole queue
 on every change, which suits queues of up to a few hundred requests. For
 something else (SQLite, Isar...), implement `QueueStorage`; `QueuedRequest`
 has `toJson()` and `fromJson()`.
@@ -186,7 +200,7 @@ Full plan: [ROADMAP.md](ROADMAP.md).
 - [x] Queue, interceptor, backoff, dead letters, idempotency keys
 - [x] Status stream for Riverpod / Bloc (`pending` count, flush events)
 - [x] Persistent storage: any key-value store, files
-- [ ] Web storage (`localStorage`)
+- [x] Web storage (`localStorage`), tests run in Chrome in CI
 - [ ] Optional response cache for reads
 - [x] Jitter and `Retry-After` support
 - [ ] Flutter inspector widget for the queue and dead letters (separate package)

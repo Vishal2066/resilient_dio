@@ -13,7 +13,7 @@ Don't start them separately; review and merge those PRs in order instead.
       delay ends
 - [x] Persistent storage: key-value adapter (shared_preferences, Hive...) and
       file storage for mobile/desktop
-- [ ] Web storage (`localStorage`) and tests in Chrome in CI **(in progress)**
+- [x] Web storage (`localStorage`) and tests in Chrome in CI
 - [ ] Release prep: pub.dev metadata, publish dry-run, pana score, tag-based
       publishing **(in progress)**
 

@@ -45,3 +45,14 @@ jobs:
             printf "Line coverage: %.1f%% (%d/%d)\n", pct, lh, lf
             exit pct < 90
           }' coverage/lcov.info
+
+  web:
+    name: Web (Chrome)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - name: Install dependencies
+        run: dart pub get
+      - name: Test in Chrome
+        run: dart test -p chrome
