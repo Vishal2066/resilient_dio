@@ -18,10 +18,13 @@ import 'key_value_queue_storage.dart';
 class FileQueueStorage extends KeyValueQueueStorage {
   /// Creates a storage that keeps the queue in [file].
   ///
-  /// The file and its folder are created on the first write.
+  /// The file and its folder are created on the first write. Use one
+  /// instance per file; set [cache] to `false` if another isolate or
+  /// process may write the same file.
   FileQueueStorage(
     this.file, {
     super.onCorruptData,
+    super.cache,
   }) : super(
           read: () => _readFile(file),
           write: (value) => _writeFile(file, value),

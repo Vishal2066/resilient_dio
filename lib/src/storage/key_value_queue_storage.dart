@@ -17,26 +17,44 @@ import 'queue_storage.dart';
 /// );
 /// ```
 ///
-/// The data is read once, on first use, and kept in memory. Every change
-/// writes the full queue back; if a write fails, the change is dropped and
-/// the error is passed on. Operations run one at a time, in the order
-/// they were called. This suits queues of up to a few hundred requests.
+/// By default the data is read once, on first use, and kept in memory.
+/// Every change writes the full queue back; if a write fails, the change is
+/// dropped and the error is passed on. Operations run one at a time, in the
+/// order they were called. This suits queues of up to a few hundred
+/// requests.
+///
+/// The in-memory copy assumes this instance is the only writer. If other
+/// instances can write the same key (another browser tab, another isolate,
+/// a second queue), set `cache: false` so every operation reads the store
+/// first and no instance overwrites another's requests. The store must then
+/// return fresh data too (for `shared_preferences`, use
+/// `SharedPreferencesAsync`, not the caching `SharedPreferences`).
 class KeyValueQueueStorage implements QueueStorage {
   /// Creates a storage that loads with [read] and saves with [write].
   ///
   /// If the saved string can't be read back (corrupt or from an unknown
   /// format), the queue starts empty and [onCorruptData] is called with
   /// the raw string and the error. The next change overwrites it.
+  ///
+  /// With [cache] `false`, the store is read at the start of every
+  /// operation instead of once.
   KeyValueQueueStorage({
     required Future<String?> Function() read,
     required Future<void> Function(String value) write,
     void Function(String raw, Object error)? onCorruptData,
+    this.cache = true,
   })  : _read = read,
         _write = write,
         _onCorruptData = onCorruptData;
 
   /// Version written into the saved JSON, for future migrations.
   static const formatVersion = 1;
+
+  /// Whether the queue is kept in memory after the first read.
+  ///
+  /// `false` reads the store before every operation, so changes made by
+  /// other instances writing the same key are never overwritten.
+  final bool cache;
 
   final Future<String?> Function() _read;
   final Future<void> Function(String value) _write;
@@ -103,7 +121,7 @@ class KeyValueQueueStorage implements QueueStorage {
 
   Future<Map<String, QueuedRequest>> _load() async {
     final cached = _items;
-    if (cached != null) return cached;
+    if (cache && cached != null) return cached;
 
     final items = <String, QueuedRequest>{};
     final raw = await _read();
