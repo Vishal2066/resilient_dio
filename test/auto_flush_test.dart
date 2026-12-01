@@ -1,3 +1,10 @@
+// VM only: in dart2js builds Dio completes responses on the browser's own
+// event loop, which fake_async can't drive, so fake-time tests would hang
+// after the first send. AutoFlush has no platform-specific code; the rest of
+// the suite (including the queue and storage) runs in Chrome too.
+@TestOn('vm')
+library;
+
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';

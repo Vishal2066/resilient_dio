@@ -1,5 +1,7 @@
 ## 0.1.0-dev.1
 
+- `WebQueueStorage` (`package:resilient_dio/web.dart`, `localStorage`). The
+  test suite also runs in Chrome in CI.
 - `KeyValueQueueStorage` (any string key-value store) and `FileQueueStorage`
   (`package:resilient_dio/io.dart`, atomic writes) for queues that survive
   app restarts.
