@@ -10,6 +10,7 @@ class FakeStore {
 
   KeyValueQueueStorage storage({
     void Function(String raw, Object error)? onCorruptData,
+    bool cache = true,
   }) {
     return KeyValueQueueStorage(
       read: () async => value,
@@ -18,6 +19,7 @@ class FakeStore {
         value = v;
       },
       onCorruptData: onCorruptData,
+      cache: cache,
     );
   }
 }
@@ -112,7 +114,49 @@ void main() {
     expect((await storage.pending()).single.id, 'b');
   });
 
+  test('with cache false, instances keep both requests', () async {
+    final a = store.storage(cache: false);
+    final b = store.storage(cache: false);
+    await a.pending();
+    await b.pending();
+
+    await a.add(request('1'));
+    await b.add(request('2'));
+    await a.remove('missing');
+
+    final ids = (await store.storage().pending()).map((r) => r.id);
+    expect(ids, ['1', '2']);
+    expect(a.cache, isFalse);
+  });
+
+  test('with cache true, the first read is kept', () async {
+    final storage = store.storage();
+    expect(await storage.pending(), isEmpty);
+
+    await store.storage().add(request('elsewhere'));
+
+    expect(await storage.pending(), isEmpty);
+  });
+
   group('corrupt data', () {
+    test('with cache false, reported on each read until the next write',
+        () async {
+      store.value = 'not json';
+      final reported = <String>[];
+      final storage = store.storage(
+        cache: false,
+        onCorruptData: (r, _) => reported.add(r),
+      );
+
+      await storage.pending();
+      await storage.pending();
+      expect(reported, hasLength(2));
+
+      await storage.add(request('a'));
+      expect((await storage.pending()).single.id, 'a');
+      expect(reported, hasLength(3));
+    });
+
     for (final raw in [
       'not json',
       '{"version": 99, "requests": []}',

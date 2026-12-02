@@ -27,6 +27,20 @@ void main() {
     expect(web.window.localStorage.getItem('resilient_dio.queue'), isNotNull);
   });
 
+  test('two tabs keep both requests', () async {
+    final tabA = WebQueueStorage();
+    final tabB = WebQueueStorage();
+    await tabA.pending();
+    await tabB.pending();
+
+    await tabA.add(request('1'));
+    await tabB.add(request('2'));
+
+    final ids = (await WebQueueStorage().pending()).map((r) => r.id);
+    expect(ids, ['1', '2']);
+    expect(tabA.cache, isFalse);
+  });
+
   test('uses its own key', () async {
     final storage = WebQueueStorage(key: 'my-app.queue');
     await storage.add(request('a'));

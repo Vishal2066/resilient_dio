@@ -35,6 +35,9 @@ First release.
 - `MemoryQueueStorage`, `KeyValueQueueStorage` (any string key-value store,
   e.g. shared_preferences), `FileQueueStorage`
   (`package:resilient_dio/io.dart`, atomic writes) and `WebQueueStorage`
-  (`package:resilient_dio/web.dart`, `localStorage`).
+  (`package:resilient_dio/web.dart`, `localStorage`; reads before every
+  operation, so several open tabs don't overwrite each other's requests).
+  `cache: false` on `KeyValueQueueStorage` and `FileQueueStorage` picks up
+  changes from other isolates or processes that write the same store.
 
 Tested on the Dart VM (3.5 and stable) and in Chrome.

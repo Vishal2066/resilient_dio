@@ -192,12 +192,25 @@ import 'package:resilient_dio/web.dart';
 final storage = WebQueueStorage();
 ```
 
-In a Flutter app that targets web *and* mobile, pick one with a conditional
-import, or use `KeyValueQueueStorage` with shared_preferences, which works on
-both.
+Every tab of a site shares `localStorage`, so `WebQueueStorage` reads it
+before each operation, so tabs don't overwrite each other's queued requests
+in normal use.
+Two tabs may both send the same request; the idempotency key lets your server
+drop the duplicate.
 
-All three keep the queue in memory after the first read and save the whole queue
-on every change, which suits queues of up to a few hundred requests. For
+In a Flutter app that targets web *and* mobile, pick one with a conditional
+import. If you use `KeyValueQueueStorage` with shared_preferences on web, use
+`SharedPreferencesAsync` with `cache: false`: the classic `SharedPreferences`
+keeps its own copy per tab.
+
+`KeyValueQueueStorage` and `FileQueueStorage` keep the queue in memory after
+the first read, assuming they are the only writer. If another isolate or
+process can write the same key or file, pass `cache: false` so each operation
+picks up the others' changes. That isn't a cross-process lock: two writers
+changing the queue at the same moment can still lose a request, so keep one
+writer per file where you can. All of them save
+the whole queue on every change, which suits queues of up to a few hundred
+requests. For
 something else (SQLite, Isar...), implement `QueueStorage`; `QueuedRequest`
 has `toJson()` and `fromJson()`.
 
