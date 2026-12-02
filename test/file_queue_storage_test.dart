@@ -63,8 +63,7 @@ void main() {
     expect(reported, isA<FormatException>());
   });
 
-  test('with cache false, sees a request added by another instance',
-      () async {
+  test('with cache false, sees a request added by another instance', () async {
     final a = FileQueueStorage(file, cache: false);
     final b = FileQueueStorage(file, cache: false);
     await a.pending();
