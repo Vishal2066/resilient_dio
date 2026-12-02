@@ -133,6 +133,18 @@ void main() {
   });
 
   group('nextDelay', () {
+    test('jitter still spreads waits once they reach maxDelay', () {
+      RetryPolicy capped(double roll) => RetryPolicy(
+            baseDelay: const Duration(minutes: 5),
+            random: FixedRandom(roll),
+          );
+
+      expect(capped(0).nextDelay(1), const Duration(minutes: 4));
+      expect(capped(0.6).nextDelay(1), const Duration(minutes: 4, seconds: 36));
+      expect(capped(0.9).nextDelay(1), const Duration(minutes: 4, seconds: 54));
+      expect(capped(1).nextDelay(1), const Duration(minutes: 5));
+    });
+
     test('with no jitter equals delayFor', () {
       const exact = RetryPolicy(jitter: 0);
       expect(exact.nextDelay(1), const Duration(seconds: 2));

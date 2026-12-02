@@ -69,6 +69,22 @@ final class FlushFinished extends QueueEvent {
   final FlushResult result;
 }
 
+/// A flush stopped with an error, for example because storage couldn't be
+/// read. [RequestQueue.flush] also throws it.
+///
+/// Every [FlushStarted] is followed by exactly one [FlushFinished] or
+/// [FlushFailed].
+final class FlushFailed extends QueueEvent {
+  /// Creates the event.
+  const FlushFailed(this.error, this.stackTrace);
+
+  /// What went wrong.
+  final Object error;
+
+  /// Where it went wrong.
+  final StackTrace stackTrace;
+}
+
 /// The queue's state at one moment, for showing in the UI.
 ///
 /// Listen with [RequestQueue.status].

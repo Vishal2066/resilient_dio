@@ -117,20 +117,23 @@ duplicates).
 
 ## Showing queue state in the UI
 
-`queue.status` sends a `QueueStatus` (`pending`, `dead`, `isFlushing`)
-whenever the counts change, and `queue.events` sends every step
-(`RequestQueued`, `FlushStarted`, `RequestDelivered`, `RequestRetryScheduled`,
-`RequestDeadLettered`, `DeadLetterRevived`, `FlushFinished`). The events are a
-sealed class, so a `switch` over them is checked by the compiler.
+`queue.watchStatus()` gives the current `QueueStatus` (`pending`, `dead`,
+`isFlushing`) first and then every change. It subscribes before reading, so
+no change is missed in between. (`queue.status` is the raw change stream,
+without the first value.)
+
+`queue.events` sends every step: `RequestQueued`, `FlushStarted`,
+`RequestDelivered`, `RequestRetryScheduled`, `RequestDeadLettered`,
+`DeadLetterRevived`, and then exactly one of `FlushFinished` or
+`FlushFailed`. The events are a sealed class, so a `switch` over them is
+checked by the compiler.
 
 Riverpod:
 
 ```dart
-final queueStatusProvider = StreamProvider<QueueStatus>((ref) async* {
-  final queue = ref.watch(requestQueueProvider);
-  yield await queue.currentStatus();
-  yield* queue.status;
-});
+final queueStatusProvider = StreamProvider<QueueStatus>(
+  (ref) => ref.watch(requestQueueProvider).watchStatus(),
+);
 ```
 
 Bloc:
@@ -138,19 +141,21 @@ Bloc:
 ```dart
 class QueueStatusCubit extends Cubit<QueueStatus> {
   QueueStatusCubit(RequestQueue queue) : super(const QueueStatus()) {
-    queue.currentStatus().then(emit);
-    _subscription = queue.status.listen(emit);
+    _subscription = queue.watchStatus().listen(emit);
   }
 
   late final StreamSubscription<QueueStatus> _subscription;
 
   @override
   Future<void> close() async {
-    await _subscription.cancel();
+    await _subscription.cancel(); // before super.close(): no emit after close
     return super.close();
   }
 }
 ```
+
+Call `queue.clear()` on logout: a flush that is running stops before its next
+request, so the previous user's queued writes aren't sent.
 
 Call `queue.dispose()` when the queue is no longer needed.
 

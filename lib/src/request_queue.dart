@@ -113,6 +113,7 @@ class RequestQueue {
   final Dio _dio;
   final DateTime Function() _clock;
   Future<FlushResult>? _running;
+  int _generation = 0;
   final StreamController<QueueEvent> _events =
       StreamController<QueueEvent>.broadcast();
   final StreamController<QueueStatus> _status =
@@ -129,6 +130,43 @@ class RequestQueue {
   /// value right now. Changes that happen close together may arrive as one
   /// update with the latest counts.
   Stream<QueueStatus> get status => _status.stream;
+
+  /// The current counts first, then every change: what a UI should listen
+  /// to.
+  ///
+  /// It subscribes to [status] *before* reading the current counts, so no
+  /// change can slip in between. If a change arrives before the first read
+  /// finishes, the (older) first read is dropped. Each listener gets its own
+  /// stream.
+  Stream<QueueStatus> watchStatus() {
+    late final StreamController<QueueStatus> controller;
+    StreamSubscription<QueueStatus>? subscription;
+    controller = StreamController<QueueStatus>(
+      onListen: () {
+        var sawChange = false;
+        subscription = status.listen(
+          (value) {
+            sawChange = true;
+            controller.add(value);
+          },
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+        unawaited(
+          currentStatus().then(
+            (value) {
+              if (!sawChange && !controller.isClosed) controller.add(value);
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              if (!controller.isClosed) controller.addError(error, stackTrace);
+            },
+          ),
+        );
+      },
+      onCancel: () => subscription?.cancel(),
+    );
+    return controller.stream;
+  }
 
   /// Whether a flush is running.
   bool get isFlushing => _running != null;
@@ -154,7 +192,12 @@ class RequestQueue {
   }
 
   /// Deletes every queued request and dead letter.
+  ///
+  /// A flush that is running stops before its next request, so nothing that
+  /// was cleared is sent afterwards (a request already on the wire can't be
+  /// recalled). Use this on logout.
   Future<void> clear() async {
+    _generation++;
     await storage.clear();
     _publishStatus();
   }
@@ -189,6 +232,9 @@ class RequestQueue {
       final result = await _flush();
       _emit(FlushFinished(result));
       return result;
+    } on Object catch (error, stackTrace) {
+      _emit(FlushFailed(error, stackTrace));
+      rethrow;
     } finally {
       _running = null;
       _publishStatus();
@@ -203,8 +249,10 @@ class RequestQueue {
     var heldBack = 0;
     var stoppedOffline = false;
 
+    final generation = _generation;
     final items = await storage.pending();
     for (var i = 0; i < items.length; i++) {
+      if (generation != _generation) break;
       final request = items[i];
       final startedAt = now();
       if (!request.isDue(startedAt)) {
@@ -222,6 +270,8 @@ class RequestQueue {
         sent++;
         _emit(RequestDelivered(request));
       } on DioException catch (error) {
+        // Cleared while this request was on the wire: forget it.
+        if (generation != _generation) break;
         final attempts = request.attempts + 1;
         final message = _describe(error);
         final keep = policy.isRetryable(error) && attempts < policy.maxAttempts;
