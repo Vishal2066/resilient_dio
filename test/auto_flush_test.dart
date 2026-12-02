@@ -209,6 +209,60 @@ void main() {
     });
   });
 
+  test('without preserveOrder, offline does not flush back to back', () {
+    withQueue(
+      (async, queue, adapter) {
+        adapter.fallback = offline();
+        final created = start.subtract(const Duration(minutes: 1));
+        for (final id in ['a', 'b', 'c']) {
+          unawaited(queue.enqueue(request(id, created)));
+        }
+        settle(async);
+
+        AutoFlush(queue, interval: null).start();
+        settle(async);
+        async.elapse(const Duration(seconds: 1));
+        settle(async);
+
+        expect(adapter.requests, hasLength(1));
+      },
+      preserveOrder: false,
+    );
+  });
+
+  test('keeps waking up after a failed flush', () {
+    final storage = _FlakyStorage();
+    withQueue(
+      (async, queue, adapter) {
+        unawaited(queue.enqueue(request('a', start)));
+        settle(async);
+        storage.failNext = 1;
+        final errors = <Object>[];
+
+        AutoFlush(queue, interval: null, onError: (e, _) => errors.add(e))
+            .start();
+        settle(async);
+        expect(errors, hasLength(1));
+        expect(adapter.requests, isEmpty);
+
+        async.elapse(const Duration(seconds: 2));
+        settle(async);
+        expect(adapter.requests, hasLength(1));
+      },
+      storage: storage,
+    );
+  });
+
+  test('stops when the queue is disposed', () {
+    withQueue((async, queue, adapter) {
+      final auto = AutoFlush(queue, flushOnStart: false)..start();
+      unawaited(queue.dispose());
+      settle(async);
+
+      expect(auto.isRunning, isFalse);
+    });
+  });
+
   test('reports flush errors to onError', () {
     withQueue(
       (async, queue, adapter) {
@@ -239,5 +293,18 @@ class _UnreadableStorage extends MemoryQueueStorage {
   @override
   Future<List<QueuedRequest>> pending() async {
     throw StateError('unreadable');
+  }
+}
+
+class _FlakyStorage extends MemoryQueueStorage {
+  int failNext = 0;
+
+  @override
+  Future<List<QueuedRequest>> pending() async {
+    if (failNext > 0) {
+      failNext--;
+      throw StateError('flaky');
+    }
+    return super.pending();
   }
 }

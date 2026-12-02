@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:resilient_dio/resilient_dio.dart';
 import 'package:test/test.dart';
@@ -314,6 +316,49 @@ void main() {
     expect(await queue.retryDeadLetter(dead), isTrue);
     expect(await queue.retryDeadLetter(dead), isFalse);
     expect((await queue.pending()).single.attempts, 0);
+  });
+
+  test('clear during a flush stops further sends', () async {
+    final release = Completer<void>();
+    adapter.script.add((_) async {
+      await release.future;
+      return ResponseBody.fromString('{}', 200);
+    });
+    await queue.enqueue(request('a'));
+    await queue.enqueue(request('b'));
+
+    final flushing = queue.flush();
+    await pumpEventQueue();
+    expect(adapter.requests, hasLength(1));
+    await queue.clear();
+    release.complete();
+    final result = await flushing;
+
+    expect(adapter.requests, hasLength(1));
+    expect(result.sent, 1);
+    expect(await queue.pending(), isEmpty);
+  });
+
+  test('a request cleared while on the wire is not retried', () async {
+    final release = Completer<void>();
+    adapter.script.add((options) async {
+      await release.future;
+      return status(503)(options);
+    });
+    final events = <QueueEvent>[];
+    queue.events.listen(events.add);
+    await queue.enqueue(request('a'));
+
+    final flushing = queue.flush();
+    await pumpEventQueue();
+    await queue.clear();
+    release.complete();
+    final result = await flushing;
+    await pumpEventQueue();
+
+    expect(result.retryLater, 0);
+    expect(events.whereType<RequestRetryScheduled>(), isEmpty);
+    expect(await queue.pending(), isEmpty);
   });
 
   test('FlushResult.toString lists the counts', () {

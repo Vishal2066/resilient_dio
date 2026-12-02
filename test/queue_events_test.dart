@@ -153,6 +153,54 @@ void main() {
     await broken.dispose();
   });
 
+  test('a flush that throws ends with FlushFailed', () async {
+    final broken = RequestQueue(
+      storage: _UnreadableStorage(),
+      dio: fakeDio(adapter),
+    );
+    final seen = <QueueEvent>[];
+    broken.events.listen(seen.add);
+
+    await expectLater(broken.flush(), throwsStateError);
+    await pumpEventQueue();
+
+    expect(seen, [isA<FlushStarted>(), isA<FlushFailed>()]);
+    expect((seen.last as FlushFailed).error, isStateError);
+    expect(broken.isFlushing, isFalse);
+    await broken.dispose();
+  });
+
+  test('watchStatus starts with the current counts, then changes', () async {
+    await queue.enqueue(request('a'));
+    await pumpEventQueue();
+    final values = <QueueStatus>[];
+
+    final subscription = queue.watchStatus().listen(values.add);
+    await pumpEventQueue();
+    expect(values, [const QueueStatus(pending: 1)]);
+
+    await queue.enqueue(request('b'));
+    await pumpEventQueue();
+    expect(values.last, const QueueStatus(pending: 2));
+    await subscription.cancel();
+  });
+
+  test('watchStatus passes storage errors and ends with the queue', () async {
+    final broken = RequestQueue(
+      storage: _UnreadableStorage(),
+      dio: fakeDio(adapter),
+    );
+
+    final watched = expectLater(
+      broken.watchStatus(),
+      emitsInOrder([emitsError(isStateError), emitsDone]),
+    );
+    await pumpEventQueue();
+    await broken.dispose();
+
+    await watched;
+  });
+
   test('QueueStatus equality, hashCode and toString', () {
     const a = QueueStatus(pending: 2, dead: 1, isFlushing: true);
     const b = QueueStatus(pending: 2, dead: 1, isFlushing: true);

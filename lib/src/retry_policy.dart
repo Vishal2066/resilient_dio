@@ -35,6 +35,7 @@ class RetryPolicy {
   /// How much [nextDelay] varies each wait, as a fraction (0 to 1).
   ///
   /// With the default 0.2, a 10 s wait becomes anything from 8 s to 12 s.
+  /// At [maxDelay] it becomes anything from 80% to 100% of [maxDelay].
   /// This spreads out retries from many devices that went offline together,
   /// so they don't all hit the server at the same moment. Use 0 for exact
   /// waits.
@@ -42,6 +43,9 @@ class RetryPolicy {
 
   /// Whether to wait at least as long as a `Retry-After` response header
   /// asks (seconds or an HTTP date), up to [maxRetryAfter].
+  ///
+  /// Applies to every retryable response that has the header, not only 429
+  /// and 503. Each such wait still counts as one of [maxAttempts].
   final bool respectRetryAfter;
 
   /// Longest wait a `Retry-After` header can ask for. It may be longer than
@@ -89,10 +93,14 @@ class RetryPolicy {
   }) {
     var delay = delayFor(failedAttempts);
     if (jitter > 0 && delay > Duration.zero) {
+      // Pick evenly between -jitter and +jitter, but cut the top at
+      // maxDelay *before* picking, so waits at the cap still spread out
+      // below it instead of piling up exactly on maxDelay.
+      final base = delay.inMicroseconds;
+      final low = base * (1 - jitter);
+      final high = min(base * (1 + jitter), maxDelay.inMicroseconds.toDouble());
       final roll = (random ?? _sharedRandom).nextDouble();
-      final factor = 1 - jitter + roll * 2 * jitter;
-      delay = Duration(microseconds: (delay.inMicroseconds * factor).round());
-      if (delay > maxDelay) delay = maxDelay;
+      delay = Duration(microseconds: (low + roll * (high - low)).round());
     }
 
     final asked = respectRetryAfter ? retryAfter(error, now: now) : null;

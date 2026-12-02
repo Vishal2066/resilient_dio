@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'queue_event.dart';
+import 'queued_request.dart';
 import 'request_queue.dart';
 
 /// Flushes a [RequestQueue] by itself, so the app doesn't have to.
@@ -48,6 +49,7 @@ class AutoFlush {
   Timer? _wakeUp;
   StreamSubscription<Object?>? _triggerSubscription;
   StreamSubscription<QueueEvent>? _eventSubscription;
+  int _wakeUpCalls = 0;
 
   /// Whether [start] was called and [stop] wasn't.
   bool get isRunning => _eventSubscription != null;
@@ -55,7 +57,11 @@ class AutoFlush {
   /// Starts flushing. Does nothing if already running.
   void start() {
     if (isRunning) return;
-    _eventSubscription = queue.events.listen(_onEvent);
+    _eventSubscription = queue.events.listen(
+      _onEvent,
+      // The queue was disposed: nothing left to flush.
+      onDone: () => unawaited(stop()),
+    );
     final every = interval;
     if (every != null) {
       _ticker = Timer.periodic(every, (_) => unawaited(flushNow()));
@@ -94,10 +100,16 @@ class AutoFlush {
   }
 
   void _onEvent(QueueEvent event) {
-    if (event is RequestQueued ||
-        event is DeadLetterRevived ||
-        event is FlushFinished) {
-      unawaited(_scheduleWakeUp());
+    switch (event) {
+      case FlushFinished(:final result):
+        unawaited(_scheduleWakeUp(offline: result.stoppedOffline));
+      case RequestQueued() || DeadLetterRevived() || FlushFailed():
+        unawaited(_scheduleWakeUp());
+      case FlushStarted() ||
+            RequestDelivered() ||
+            RequestRetryScheduled() ||
+            RequestDeadLettered():
+        break;
     }
   }
 
@@ -106,15 +118,29 @@ class AutoFlush {
   /// A request that was never tried is due [RetryPolicy.baseDelay] after it
   /// was queued. With [RequestQueue.preserveOrder] only the first request
   /// counts, because the ones behind it can't be sent before it.
-  Future<void> _scheduleWakeUp() async {
+  ///
+  /// After a flush that stopped because the server was unreachable
+  /// ([offline]), requests that were never tried are skipped: only requests
+  /// with a retry time count. Otherwise their "due" time would already have
+  /// passed and each wake-up would try one more request, back to back.
+  ///
+  /// Only the latest call sets the timer, so an older, slower read of the
+  /// queue can't replace a newer one.
+  Future<void> _scheduleWakeUp({bool offline = false}) async {
+    final call = ++_wakeUpCalls;
     try {
       final pending = await queue.pending();
-      if (!isRunning) return;
+      if (!isRunning || call != _wakeUpCalls) return;
       _wakeUp?.cancel();
       _wakeUp = null;
       if (pending.isEmpty) return;
 
-      final candidates = queue.preserveOrder ? pending.take(1) : pending;
+      Iterable<QueuedRequest> candidates =
+          queue.preserveOrder ? pending.take(1) : pending;
+      if (offline) {
+        final waiting = candidates.where((r) => r.nextAttemptAt != null);
+        if (waiting.isNotEmpty) candidates = waiting;
+      }
       DateTime? earliest;
       for (final request in candidates) {
         final at = request.nextAttemptAt ??
