@@ -139,6 +139,24 @@ void main() {
   });
 
   group('corrupt data', () {
+    test('with cache false, reported on each read until the next write',
+        () async {
+      store.value = 'not json';
+      final reported = <String>[];
+      final storage = store.storage(
+        cache: false,
+        onCorruptData: (r, _) => reported.add(r),
+      );
+
+      await storage.pending();
+      await storage.pending();
+      expect(reported, hasLength(2));
+
+      await storage.add(request('a'));
+      expect((await storage.pending()).single.id, 'a');
+      expect(reported, hasLength(3));
+    });
+
     for (final raw in [
       'not json',
       '{"version": 99, "requests": []}',

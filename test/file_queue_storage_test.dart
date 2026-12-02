@@ -62,4 +62,18 @@ void main() {
     expect(await storage.pending(), isEmpty);
     expect(reported, isA<FormatException>());
   });
+
+  test('with cache false, sees a request added by another instance',
+      () async {
+    final a = FileQueueStorage(file, cache: false);
+    final b = FileQueueStorage(file, cache: false);
+    await a.pending();
+    await b.pending();
+
+    await a.add(request('1'));
+    await b.add(request('2'));
+
+    final ids = (await FileQueueStorage(file).pending()).map((r) => r.id);
+    expect(ids, ['1', '2']);
+  });
 }

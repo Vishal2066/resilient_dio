@@ -9,10 +9,13 @@ import 'key_value_queue_storage.dart';
 /// 5 MB per site; if that runs out, the write fails and the request is not
 /// queued (the caller gets the original network error).
 ///
-/// Every tab of the site shares the same `localStorage`, so this storage
-/// reads it before every operation instead of keeping its own copy: tabs
-/// never overwrite each other's queued requests. Two tabs may both send the
-/// same request; its idempotency key lets the server drop the duplicate.
+/// Every tab of the site shares the same `localStorage`. This storage reads
+/// it before every operation instead of keeping its own copy, so tabs don't
+/// overwrite each other's queued requests in normal use. Browsers don't
+/// lock `localStorage` between a read and a write, so two tabs changing the
+/// queue in the same instant could still collide. Two tabs may both send
+/// the same request; its idempotency key lets the server drop the
+/// duplicate.
 ///
 /// ```dart
 /// import 'package:resilient_dio/web.dart';

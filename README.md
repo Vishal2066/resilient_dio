@@ -193,7 +193,8 @@ final storage = WebQueueStorage();
 ```
 
 Every tab of a site shares `localStorage`, so `WebQueueStorage` reads it
-before each operation and tabs never overwrite each other's queued requests.
+before each operation, so tabs don't overwrite each other's queued requests
+in normal use.
 Two tabs may both send the same request; the idempotency key lets your server
 drop the duplicate.
 
@@ -204,7 +205,10 @@ keeps its own copy per tab.
 
 `KeyValueQueueStorage` and `FileQueueStorage` keep the queue in memory after
 the first read, assuming they are the only writer. If another isolate or
-process can write the same key or file, pass `cache: false`. All of them save
+process can write the same key or file, pass `cache: false` so each operation
+picks up the others' changes. That isn't a cross-process lock: two writers
+changing the queue at the same moment can still lose a request, so keep one
+writer per file where you can. All of them save
 the whole queue on every change, which suits queues of up to a few hundred
 requests. For
 something else (SQLite, Isar...), implement `QueueStorage`; `QueuedRequest`

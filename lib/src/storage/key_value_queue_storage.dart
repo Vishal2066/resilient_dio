@@ -26,9 +26,14 @@ import 'queue_storage.dart';
 /// The in-memory copy assumes this instance is the only writer. If other
 /// instances can write the same key (another browser tab, another isolate,
 /// a second queue), set `cache: false` so every operation reads the store
-/// first and no instance overwrites another's requests. The store must then
-/// return fresh data too (for `shared_preferences`, use
+/// first and picks up changes the others made in between. The store must
+/// then return fresh data too (for `shared_preferences`, use
 /// `SharedPreferencesAsync`, not the caching `SharedPreferences`).
+///
+/// `cache: false` does not make read, change and write one atomic step
+/// across instances: the lock only orders calls within one instance. Two
+/// instances changing the queue at the same moment can still lose a
+/// request, so keep one writer where you can, or add your own lock.
 class KeyValueQueueStorage implements QueueStorage {
   /// Creates a storage that loads with [read] and saves with [write].
   ///
@@ -37,7 +42,8 @@ class KeyValueQueueStorage implements QueueStorage {
   /// the raw string and the error. The next change overwrites it.
   ///
   /// With [cache] `false`, the store is read at the start of every
-  /// operation instead of once.
+  /// operation instead of once, so [onCorruptData] is called on every
+  /// read until the next change overwrites the corrupt data.
   KeyValueQueueStorage({
     required Future<String?> Function() read,
     required Future<void> Function(String value) write,

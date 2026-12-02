@@ -19,8 +19,10 @@ class FileQueueStorage extends KeyValueQueueStorage {
   /// Creates a storage that keeps the queue in [file].
   ///
   /// The file and its folder are created on the first write. Use one
-  /// instance per file; set [cache] to `false` if another isolate or
-  /// process may write the same file.
+  /// instance per file. If another isolate or process may write the same
+  /// file, set [cache] to `false` to pick up its changes, and coordinate
+  /// the writers yourself: writes at the same moment can still lose a
+  /// request (see [KeyValueQueueStorage]).
   FileQueueStorage(
     this.file, {
     super.onCorruptData,
